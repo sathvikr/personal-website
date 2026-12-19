@@ -26,8 +26,11 @@ try {
   scene.background = new THREE.Color(0xb8d7e3);
   scene.fog = new THREE.Fog(0xb8d7e3, 85, 250);
   const camera = new THREE.PerspectiveCamera(64, 1, .08, 450);
-  scene.add(new THREE.HemisphereLight(0xdceeff, 0x987c60, 2.1));
+  const ambient = new THREE.HemisphereLight(0xdceeff, 0x987c60, 2.1);
+  ambient.layers.enable(1);
+  scene.add(ambient);
   const sun = new THREE.DirectionalLight(0xffe2b0, 3.1);
+  sun.layers.enable(1);
   sun.position.set(-42, 65, 38);
   sun.castShadow = true;
   sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
@@ -42,6 +45,7 @@ try {
   const avatar = createAvatar();
   scene.add(avatar.group);
   camera.add(avatar.firstPersonGroup);
+  avatar.firstPersonGroup.traverse(part => part.layers.set(1));
   avatar.firstPersonGroup.visible = false;
   scene.add(camera);
   const player = createPlayer({ ...world.spawn, height: avatar.height, radius: .25 });
@@ -60,6 +64,7 @@ try {
   let dragging = false, pointerTravel = 0, lastPointerX = 0, lastPointerY = 0, touchJump = false;
   let menuOpen = false;
   let avatarYaw = 0, lastFrame = performance.now(), elapsed = 0;
+  let facingAttackId = null, attackFacing = 0, impactPause = 0, attackedOnPress = false;
   const target = new THREE.Vector3();
   const desired = new THREE.Vector3();
   const direction = new THREE.Vector3();
@@ -76,7 +81,7 @@ try {
     ui?.setStorageAvailable(storageAvailable);
   };
   const clearInput = () => {
-    keys.clear(); joystick.x = joystick.y = 0; touchJump = false; dragging = false; pointerTravel = 0;
+    keys.clear(); joystick.x = joystick.y = 0; touchJump = false; dragging = false; pointerTravel = 0; attackedOnPress = false;
     document.querySelector('#stick').style.transform = '';
     combat.cancel();
   };
@@ -95,7 +100,7 @@ try {
   };
   const attack = () => {
     if (menuOpen || document.hidden) return;
-    if (combat.click(elapsed)) avatarYaw = yaw;
+    combat.click(elapsed);
   };
 
   const resize = () => {
@@ -143,6 +148,8 @@ try {
     canvas.focus({ preventScroll: true });
     dragging = true;
     pointerTravel = 0;
+    attackedOnPress = event.pointerType === 'mouse' && document.pointerLockElement === canvas;
+    if (attackedOnPress) attack();
     lastPointerX = event.clientX; lastPointerY = event.clientY;
     if (!document.pointerLockElement) canvas.setPointerCapture(event.pointerId);
     if (event.pointerType === 'mouse' && !document.pointerLockElement && canvas.requestPointerLock) {
@@ -159,10 +166,11 @@ try {
     lastPointerX = event.clientX; lastPointerY = event.clientY;
   });
   canvas.addEventListener('pointerup', event => {
-    if (event.pointerType === 'mouse' && event.button === 0 && pointerTravel < 6) attack();
+    if (!attackedOnPress && event.pointerType === 'mouse' && event.button === 0 && pointerTravel < 6) attack();
+    attackedOnPress = false;
     dragging = false;
   });
-  canvas.addEventListener('pointercancel', () => { dragging = false; });
+  canvas.addEventListener('pointercancel', () => { dragging = false; attackedOnPress = false; });
   document.addEventListener('pointerlockchange', () => {
     dragging = false;
     if (document.pointerLockElement === canvas) hint.textContent = '';
@@ -215,22 +223,40 @@ try {
   const render = now => {
     const dt = Math.min((now - lastFrame) / 1000, .05);
     lastFrame = now;
-    if (!menuOpen) elapsed += dt;
+    const simulationDt = menuOpen ? 0 : Math.max(0, dt - impactPause);
+    if (!menuOpen) impactPause = Math.max(0, impactPause - dt);
+    elapsed += simulationDt;
+    const frame = combat.tick(elapsed);
     if (keys.has('ArrowLeft')) yaw += dt * 1.8;
     if (keys.has('ArrowRight')) yaw -= dt * 1.8;
     const forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) - joystick.y;
     const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + joystick.x;
-    const sprinting = keys.has('ShiftLeft') || keys.has('ShiftRight') || (isTouch && Math.hypot(joystick.x, joystick.y) > .92);
+    const sprinting = !frame.attack && (keys.has('ShiftLeft') || keys.has('ShiftRight') || (isTouch && Math.hypot(joystick.x, joystick.y) > .92));
+    // Commit weight during contact; release movement as the fighter recovers.
+    const movementWeight = frame.attack && player.grounded
+      ? .2 * (1 - THREE.MathUtils.smoothstep(frame.attack.progress, 0, .22))
+        + THREE.MathUtils.smoothstep(frame.attack.progress, .62, 1)
+      : 1;
     const input = {
-      x: Math.cos(yaw) * right - Math.sin(yaw) * forward,
-      z: -Math.sin(yaw) * right - Math.cos(yaw) * forward,
+      x: (Math.cos(yaw) * right - Math.sin(yaw) * forward) * movementWeight,
+      z: (-Math.sin(yaw) * right - Math.cos(yaw) * forward) * movementWeight,
       jump: keys.has('Space') || touchJump,
       sprint: sprinting,
     };
-    if (!menuOpen) stepPlayer(player, input, world.colliders, dt);
-    const frame = combat.tick(elapsed);
+    if (!menuOpen) stepPlayer(player, input, world.colliders, simulationDt);
     avatar.group.position.set(player.x, player.y, player.z);
-    if (frame.attack || frame.strikes.length) avatarYaw = yaw;
+    if (frame.attack) {
+      if (frame.attack.id !== facingAttackId) {
+        facingAttackId = frame.attack.id;
+        attackFacing = yaw;
+      }
+      // Turning belongs to the windup, so the strike never swivels on planted feet.
+      if (firstPerson) avatarYaw = yaw;
+      else if (frame.attack.progress < .32) {
+        const delta = Math.atan2(Math.sin(attackFacing - avatarYaw), Math.cos(attackFacing - avatarYaw));
+        avatarYaw += delta * (1 - Math.exp(-26 * simulationDt));
+      }
+    }
     else if (Math.hypot(input.x, input.z) > .05) {
       const facing = Math.atan2(-input.x, -input.z);
       const delta = Math.atan2(Math.sin(facing - avatarYaw), Math.cos(facing - avatarYaw));
@@ -240,6 +266,7 @@ try {
     for (const strike of frame.strikes) {
       const landed = combatWorld.strike({ ...strike, x: player.x, y: player.y, z: player.z, yaw: avatarYaw, strikeHeight: avatar.eyeHeight * .85 });
       if (!landed) continue;
+      impactPause = Math.max(impactPause, strike.stage >= 3 ? .045 : .028);
       const previouslyReady = new Set(COMBOS.filter(combo => getComboStatus(progress, combo.id).available).map(combo => combo.id));
       registerHit(progress, strike.kind);
       saveProgress(); ui.refresh();
@@ -248,8 +275,8 @@ try {
     }
     avatar.update({ time: elapsed, speed: menuOpen ? 0 : player.speed, grounded: player.grounded, sprinting, verticalVelocity: player.vy, attack: frame.attack });
     ui.update(frame.attack);
-    combatWorld.update(elapsed, menuOpen ? 0 : dt);
-    world.update?.(elapsed, dt);
+    combatWorld.update(elapsed, simulationDt);
+    world.update?.(elapsed, simulationDt);
     target.set(player.x, player.y + avatar.focusHeight, player.z);
     avatar.firstPersonGroup.visible = firstPerson;
     if (firstPerson) {
@@ -267,6 +294,21 @@ try {
       avatar.group.visible = camera.position.distanceTo(target) > .85;
     }
     renderer.render(scene, camera);
+    if (firstPerson) {
+      // Keep the hands and gadget readable at contact, as a separate viewmodel
+      // depth layer. World geometry still occludes the third-person avatar.
+      const background = scene.background;
+      scene.background = null;
+      renderer.autoClear = false;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.clearDepth();
+      camera.layers.set(1);
+      renderer.render(scene, camera);
+      camera.layers.set(0);
+      renderer.autoClear = true;
+      renderer.shadowMap.autoUpdate = true;
+      scene.background = background;
+    }
     requestAnimationFrame(render);
   };
   camera.position.set(player.x, player.y + 3.2, player.z + distance);

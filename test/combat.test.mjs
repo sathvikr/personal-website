@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COMBOS, createProgress, registerHit, getComboStatus, learnCombo, selectCombo, createCombat } from '../server/level-game/combat.mjs';
+import { findHitTarget } from '../server/level-game/hit-detection.mjs';
 
 const pole = { id: 'power-pole', name: 'Power Pole', kind: 'pole' };
 const practiced = (hits = 0, poleHits = 0) => createProgress({ version: 1, hits, poleHits });
@@ -59,6 +60,45 @@ test('one click emits one timed strike even after a long frame, and idle does no
   assert.equal(c.tick(6).strikes.length, 0);
 });
 
+test('contact lands at the authored impact pose, after the windup and before recovery', () => {
+  const c = createCombat({ gadgets: [pole] });
+  c.click(0);
+  // The jab's authored contact is 45% through its 420ms clip.
+  assert.equal(c.tick(.188).strikes.length, 0);
+  const jab = c.tick(.190);
+  assert.equal(jab.strikes.length, 1);
+  assert.ok(Math.abs(jab.attack.progress - .45) < .01);
+  assert.equal(c.tick(.41).strikes.length, 0);
+  c.tick(.43);
+  c.toggleGadget();
+  c.click(1);
+  assert.equal(c.tick(1.242).strikes.length, 0);
+  const sweep = c.tick(1.244);
+  assert.equal(sweep.strikes.length, 1);
+  assert.ok(Math.abs(sweep.attack.progress - .45) < .01);
+});
+
+test('a recovered basic attack accepts the next click without an extra quarter-second dead period', () => {
+  const c = createCombat();
+  c.click(0);
+  c.tick(.43);
+  assert.equal(c.click(.44), false);
+  assert.equal(c.click(.51), true);
+});
+
+test('child-sized attacks hit nearby straw but cannot land across empty space', () => {
+  const c = createCombat({gadgets: [pole]});
+  const dummy = {x: 0, y: 0, z: -.85, radius: .31, height: 1.65};
+  c.click(0);
+  const punch = {...c.tick(.2).strikes[0], x: 0, y: 0, z: 0, yaw: 0};
+  assert.equal(findHitTarget(punch, [dummy]), dummy);
+  assert.equal(findHitTarget(punch, [{...dummy, z: -1.5}]), null);
+  c.tick(1); c.toggleGadget(); c.click(1);
+  const poleStrike = {...c.tick(1.3).strikes[0], x: 0, y: 0, z: 0, yaw: 0};
+  assert.ok(findHitTarget(poleStrike, [{...dummy, z: -1.1}]));
+  assert.equal(findHitTarget(poleStrike, [{...dummy, z: -2.5}]), null);
+});
+
 test('learned click combos buffer at most one follow-up and each stage strikes once', () => {
   const p = practiced(8);
   learnCombo(p, 'double-strike');
@@ -101,9 +141,9 @@ test('an equipped learned pole combo chains exactly its three stages', () => {
   learnCombo(p, 'pole-flurry');
   const c = createCombat({ gadgets: [pole], progress: p });
   c.toggleGadget(); c.click(0); c.click(.1);
-  const first = c.tick(.45);
+  const first = c.tick(.57);
   assert.equal(first.attack.stage, 2);
-  assert.equal(c.click(.46), true);
+  assert.equal(c.click(.58), true);
   const rest = c.tick(2);
   assert.deepEqual([...first.strikes, ...rest.strikes].map(s => s.stage), [1, 2, 3]);
   assert.ok([...first.strikes, ...rest.strikes].every(s => s.kind === 'pole' && s.comboId === 'pole-flurry'));
@@ -114,12 +154,12 @@ test('a finisher cooldown cannot be bypassed by equipment switching or cancelled
   const c = createCombat({ gadgets: [pole], progress: createProgress() });
   c.click(0);
   assert.equal(c.toggleGadget(), false);
-  c.tick(.35);
+  c.tick(.43);
   assert.equal(c.toggleGadget(), true);
-  assert.equal(c.click(.36), false);
-  assert.equal(c.click(.6), true);
+  assert.equal(c.click(.44), false);
+  assert.equal(c.click(.51), true);
   c.cancel();
-  assert.equal(c.click(.61), false);
+  assert.equal(c.click(.52), false);
   assert.equal(c.tick(2).strikes.length, 0);
   assert.equal(c.click(2), true);
 });
@@ -136,7 +176,7 @@ test('F-style equipment toggling uses generic gadget IDs and switches attack kin
   c.click(0);
   const attack = c.tick(.2).attack;
   assert.equal(attack.kind, 'pole');
-  assert.ok(attack.reach > 1.5);
+  assert.ok(attack.reach > .6);
   c.tick(1);
   assert.equal(c.toggleGadget(), true);
   assert.equal(c.equipped, null);

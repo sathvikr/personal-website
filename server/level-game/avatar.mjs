@@ -1,4 +1,5 @@
 import * as THREE from './three.module.js';
+import { ATTACK_POSE_FIELDS, createAttackPose, sampleAttackPose } from './attack-motion.mjs';
 
 /** A small, fully modeled fighter. Local forward is -Z; the origin is at the soles. */
 export function createAvatar() {
@@ -149,13 +150,14 @@ export function createAvatar() {
     box(elbow, skin, [0.155, 0.205, 0.17], [0, -0.09, -0.008]);
     box(elbow, blue, [0.17, 0.095, 0.185], [0, -0.19, -0.008]);
     box(elbow, blueLight, [0.175, 0.025, 0.19], [0, -0.16, -0.008]);
-    box(elbow, skin, [0.165, 0.135, 0.185], [0, -0.292, -0.012]);
-    box(elbow, skinShade, [0.05, 0.075, 0.10], [-side * 0.088, -0.27, -0.06]);
-    for (let finger = 0; finger < 3; finger += 1) {
-      box(elbow, skinShade, [0.011, 0.045, 0.01], [(finger - 1) * 0.038, -0.305, -0.108]);
-    }
     const hand = pivot(elbow, 0, -0.292, -0.012);
-    arms.push({ arm, elbow, hand, side });
+    hand.name = side === -1 ? 'Left fist' : 'Right fist';
+    box(hand, skin, [0.165, 0.135, 0.185], [0, 0, 0]);
+    box(hand, skinShade, [0.05, 0.075, 0.10], [-side * 0.088, .022, -.048]);
+    for (let finger = 0; finger < 3; finger += 1) {
+      box(hand, skinShade, [0.011, 0.045, 0.01], [(finger - 1) * 0.038, -.013, -.096]);
+    }
+    arms.push({ arm, elbow, hand, side, base: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()] });
 
     const hip = pivot(body, side * 0.135, 0.86);
     box(hip, orange, [0.255, 0.33, 0.29], [side * 0.012, -0.165, 0]);
@@ -165,11 +167,13 @@ export function createAvatar() {
     box(knee, orangeDark, [0.16, 0.022, 0.018], [0, -0.06, -0.133], [0, 0, side * 0.15]);
     box(knee, blue, [0.215, 0.285, 0.235], [0, -0.245, 0]);
     box(knee, blueLight, [0.225, 0.055, 0.245], [0, -0.125, 0]);
-    box(knee, blueDark, [0.23, 0.135, 0.35], [0, -0.4225, -0.052]);
-    box(knee, sole, [0.235, 0.025, 0.355], [0, -0.4925, -0.052]);
+    const ankle = pivot(knee, 0, -.385);
+    ankle.name = side === -1 ? 'Left foot' : 'Right foot';
+    box(ankle, blueDark, [0.23, 0.135, 0.35], [0, -.0375, -.052]);
+    box(ankle, sole, [0.235, 0.025, 0.355], [0, -.1075, -.052]);
     box(knee, orangeLight, [0.035, 0.24, 0.014], [0, -0.258, -0.125]);
-    box(knee, sole, [0.225, 0.025, 0.035], [0, -0.385, -0.19]);
-    legs.push({ hip, knee, side });
+    box(ankle, sole, [0.225, 0.025, 0.035], [0, 0, -.19]);
+    legs.push({ hip, knee, ankle, side, base: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()] });
   }
 
   const tail = pivot(body, 0, 0.91, 0.17);
@@ -228,119 +232,186 @@ export function createAvatar() {
   }
   setGadget(null);
 
+  // Solve each limb from its end point, preserving the original mesh and joint lengths.
+  // The elbow/knee plane is explicit, so bends never flip as a fist crosses the body.
+  const down = new THREE.Vector3(0, -1, 0);
+  const axis = new THREE.Vector3(), bend = new THREE.Vector3(), joint = new THREE.Vector3();
+  const upperDirection = new THREE.Vector3(), lowerDirection = new THREE.Vector3();
+  const upperRotation = new THREE.Quaternion(), lowerRotation = new THREE.Quaternion();
+  const inverseRotation = new THREE.Quaternion(), desiredRotation = new THREE.Quaternion();
+  const headingToTorso = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const endpoint = new THREE.Vector3(), hintVector = new THREE.Vector3();
+  const footTarget = new THREE.Vector3(), handTarget = new THREE.Vector3();
+  const staffDirection = new THREE.Vector3(), leftGrip = new THREE.Vector3();
+  const bodyInverse = new THREE.Matrix4();
+  function solveLimb(upper, lower, end, target, hint, upperLength, lowerLength, orientation) {
+    axis.copy(target).sub(upper.position);
+    const distance = THREE.MathUtils.clamp(axis.length(), .025, upperLength + lowerLength - .001);
+    axis.normalize();
+    bend.copy(hint).addScaledVector(axis, -hint.dot(axis));
+    if (bend.lengthSq() < .0001) bend.set(1, 0, 0).addScaledVector(axis, -axis.x);
+    bend.normalize();
+    const along = (upperLength * upperLength - lowerLength * lowerLength + distance * distance) / (2 * distance);
+    const height = Math.sqrt(Math.max(0, upperLength * upperLength - along * along));
+    joint.copy(upper.position).addScaledVector(axis, along).addScaledVector(bend, height);
+    endpoint.copy(upper.position).addScaledVector(axis, distance);
+    upperDirection.copy(joint).sub(upper.position).normalize();
+    lowerDirection.copy(endpoint).sub(joint).normalize();
+    upperRotation.setFromUnitVectors(down, upperDirection);
+    lowerRotation.setFromUnitVectors(down, lowerDirection);
+    upper.quaternion.copy(upperRotation);
+    lower.quaternion.copy(upperRotation).invert().multiply(lowerRotation);
+    // Keep shoes flat and turn fists independently at the wrist.
+    end.quaternion.copy(lowerRotation).invert().multiply(orientation);
+  }
+
+  const pose = createAttackPose();
+  const lastPose = createAttackPose();
+  const entryPose = createAttackPose();
   let previousTime;
-  let phase = 0;
-  let motion = 0;
-  let airborne = 0;
+  let phase = 0, motion = 0, airborne = 0, stance = 0;
+  let lastAttackTime = -Infinity, attackId = null;
+  let oldTorsoYaw = 0, tailLag = 0;
   function update({ time = 0, speed = 0, grounded = true, sprinting = false, verticalVelocity = 0, attack = null } = {}) {
     time = Number.isFinite(time) ? time : (previousTime ?? 0);
     speed = Number.isFinite(speed) ? Math.abs(speed) : 0;
     verticalVelocity = Number.isFinite(verticalVelocity) ? verticalVelocity : 0;
-    const dt = previousTime === undefined ? 1 / 60 : THREE.MathUtils.clamp(time - previousTime, 0, 0.05);
+    const dt = previousTime === undefined ? 1 / 60 : THREE.MathUtils.clamp(time - previousTime, 0, .05);
     previousTime = time;
     const blend = 1 - Math.exp(-dt * 12);
-    motion += (THREE.MathUtils.clamp(Math.abs(speed) / 4.3, 0, 1) - motion) * blend;
+    motion += (THREE.MathUtils.clamp(speed / 4.3, 0, 1) - motion) * blend;
     airborne += ((grounded ? 0 : 1) - airborne) * blend;
-    phase += dt * (5.5 + Math.min(Math.abs(speed), 10) * 1.45);
-    const stride = motion * (sprinting ? 0.88 : 0.63) * (1 - airborne);
-    const breath = Math.sin(time * 2.5);
-    body.position.y = Math.abs(Math.cos(phase)) * motion * 0.023 * (1 - airborne);
-    torso.position.y = 0.97 + breath * 0.004;
-    torso.rotation.x = -motion * (sprinting ? 0.13 : 0.065) - airborne * 0.04;
-    torso.rotation.y = Math.sin(phase) * motion * 0.055 * (1 - airborne);
-    torso.rotation.z = Math.cos(phase) * motion * 0.025 * (1 - airborne);
-    head.rotation.y = -torso.rotation.y * 0.55;
-    head.rotation.x = -torso.rotation.x * 0.45 + breath * 0.012;
-    beltTail.rotation.x = -motion * 0.3 + Math.sin(phase * 2) * motion * 0.14;
-    beltTail2.rotation.x = -motion * 0.2 + Math.sin(phase * 2 + 0.8) * motion * 0.10;
-    for (const { hip, knee, side } of legs) {
-      const cycle = phase + (side === 1 ? Math.PI : 0);
-      hip.rotation.x = Math.sin(cycle) * stride + airborne * (side === -1 ? 0.32 : -0.22);
-      hip.rotation.z = -side * airborne * 0.045;
-      knee.rotation.x = -Math.max(0, Math.cos(cycle)) * motion * (sprinting ? 1.05 : 0.70) * (1 - airborne)
-        - airborne * (side === -1 ? 0.68 : 0.38);
-    }
-    for (const { arm, elbow, side } of arms) {
-      const cycle = phase + (side === 1 ? Math.PI : 0);
-      arm.rotation.x = -Math.sin(cycle) * stride * 0.85 - airborne * 0.35;
-      arm.rotation.y = 0;
-      arm.rotation.z = side * (0.10 + breath * 0.009 + airborne * 0.16);
-      elbow.rotation.x = -0.16 - motion * (sprinting ? 0.80 : 0.35)
-        - airborne * (verticalVelocity > 0 ? 0.60 : 0.30);
-    }
-    tail.rotation.y = Math.sin(time * 1.9) * 0.16 + Math.sin(phase) * motion * 0.10;
-    tail.rotation.x = Math.sin(time * 1.6 + 0.7) * 0.055 - airborne * 0.12;
-    tail.rotation.z = Math.sin(time * 1.5) * 0.04;
-    const right = arms[1];
-    if (equipped) {
-      right.arm.rotation.x = THREE.MathUtils.lerp(right.arm.rotation.x, 0.48, 0.88);
-      right.elbow.rotation.x = 0.65;
-      pole.rotation.set(-0.88, 0, -0.18);
-    } else {
-      pole.rotation.set(0, 0, 0);
-    }
-
+    phase += dt * (5.5 + Math.min(speed, 10) * 1.45);
     const validAttack = attack && (attack.kind === 'punch' || attack.kind === 'pole');
-    const progress = validAttack && Number.isFinite(attack.progress)
-      ? THREE.MathUtils.clamp(attack.progress, 0, 1) : 0;
-    const stage = validAttack && Number.isFinite(attack.stage)
-      ? THREE.MathUtils.clamp(Math.round(attack.stage), 1, 4) : 1;
-    const weight = validAttack ? Math.pow(Math.sin(progress * Math.PI), 0.70) : 0;
-    const poleAttack = Boolean(equipped && validAttack && attack.kind === 'pole');
-    const activeSide = stage === 1 ? -1 : 1;
-    if (weight > 0) {
-      torso.rotation.y += (stage === 1 ? 0.30 : -0.32) * weight;
-      torso.rotation.x -= (stage === 4 ? 0.19 : 0.05) * weight;
-      for (const {arm, elbow, side} of arms) {
-        const active = side === activeSide || (poleAttack && stage >= 3);
-        let shoulder = active ? 1.55 : 0.42;
-        let bend = active ? 0.07 : 0.95;
-        let spread = side * (active ? 0.05 : 0.20);
-        let yaw = active ? -side * 0.20 : 0;
-        if (stage === 3 && active) {
-          shoulder = 0.75 + progress * 2.5;
-          bend = 0.75;
-          spread = side * 0.16;
-        }
-        if (stage === 4 && active) {
-          shoulder = poleAttack ? 2.5 - progress * 2 : 1.72;
-          bend = poleAttack ? 0.45 : 0.02;
-          spread = side * 0.02;
-        }
-        if (poleAttack && stage <= 2 && side === 1) {
-          shoulder = stage === 1 ? 1.15 : 1.6;
-          bend = stage === 1 ? 0.42 : 0.05;
-          yaw = (stage === 1 ? 1 : -1) * (progress - 0.5) * 2.4;
-          spread = -0.18;
-        }
-        arm.rotation.x = THREE.MathUtils.lerp(arm.rotation.x, shoulder, weight);
-        arm.rotation.y = THREE.MathUtils.lerp(arm.rotation.y, yaw, weight);
-        arm.rotation.z = THREE.MathUtils.lerp(arm.rotation.z, spread, weight);
-        elbow.rotation.x = THREE.MathUtils.lerp(elbow.rotation.x, bend, weight);
-      }
-      if (poleAttack) {
-        pole.rotation.x += (stage === 2 ? 1.4 : 0.5) * weight;
-        pole.rotation.z += stage === 3 ? Math.sin(progress * Math.PI * 4) * 2.8 * weight
-          : (stage === 1 ? 1.25 : -0.75) * weight;
+    if (validAttack) lastAttackTime = time;
+    const combatReady = validAttack || time - lastAttackTime < 1.4;
+    stance += ((combatReady ? 1 : 0) - stance) * (1 - Math.exp(-dt * (combatReady ? 30 : 7)));
+    const kind = equipped ? 'pole' : 'punch';
+    const progress = validAttack ? THREE.MathUtils.clamp(Number.isFinite(attack.progress) ? attack.progress : 0, 0, 1) : NaN;
+    sampleAttackPose(kind, validAttack ? attack.stage : 1, progress, pose);
+    const currentId = validAttack ? (attack.id ?? `${attack.kind}-${attack.stage}`) : null;
+    if (currentId !== attackId) {
+      Object.assign(entryPose, lastPose);
+      attackId = currentId;
+    }
+    // New presses and buffered follow-ups inherit the previous guard, including its wrist angle.
+    if (validAttack && progress < .14) {
+      const u = progress / .14, entry = u * u * (3 - 2 * u);
+      for (const name of ATTACK_POSE_FIELDS) {
+        let from = entryPose[name];
+        if (name === 'staffZ' || name === 'fpStaffZ') from += Math.round((pose[name] - from) / (Math.PI * 2)) * Math.PI * 2;
+        pose[name] = from + (pose[name] - from) * entry;
       }
     }
+    Object.assign(lastPose, pose);
+    // Contact locks movement immediately; don't keep the previous run cycle in the feet.
+    const stanceMotion = validAttack ? THREE.MathUtils.clamp(speed / 4.3, 0, 1) : motion;
+    const planted = stance * (1 - airborne) * (1 - Math.min(1, stanceMotion * 1.1));
+    const stride = motion * (sprinting ? .88 : .63) * (1 - airborne);
+    const breath = Math.sin(time * 2.5);
+    body.position.set(pose.shiftX * planted * body.scale.x,
+      Math.abs(Math.cos(phase)) * motion * .023 * (1 - airborne) - pose.drop * planted * body.scale.y,
+      pose.shiftZ * planted * body.scale.z);
+    body.rotation.y = pose.pelvisYaw * planted;
+    torso.position.y = .97 + breath * .004 * (1 - stance * .6);
+    torso.rotation.set(
+      THREE.MathUtils.lerp(-motion * (sprinting ? .13 : .065) - airborne * .04, pose.torsoX, stance),
+      THREE.MathUtils.lerp(Math.sin(phase) * motion * .055 * (1 - airborne), pose.torsoY, stance),
+      THREE.MathUtils.lerp(Math.cos(phase) * motion * .025 * (1 - airborne), pose.torsoZ, stance));
+    head.rotation.set(-torso.rotation.x * .60 + breath * .007, -torso.rotation.y * .95 - body.rotation.y * .90, -torso.rotation.z * .65);
+    beltTail.rotation.x = -motion * .3 + Math.sin(phase * 2) * motion * .14 - pose.shiftZ * stance * .8;
+    beltTail2.rotation.x = -motion * .2 + Math.sin(phase * 2 + .8) * motion * .10 - pose.shiftZ * stance * .6;
+    body.updateMatrix();
+    bodyInverse.copy(body.matrix).invert();
+    for (const { hip, knee, ankle, side, base } of legs) {
+      const cycle = phase + (side === 1 ? Math.PI : 0);
+      hip.rotation.set(Math.sin(cycle) * stride + airborne * (side === -1 ? .32 : -.22), 0, -side * airborne * .045);
+      knee.rotation.set(-Math.max(0, Math.cos(cycle)) * motion * (sprinting ? 1.05 : .70) * (1 - airborne)
+        - airborne * (side === -1 ? .68 : .38), 0, 0);
+      ankle.rotation.set(0, 0, 0);
+      if (planted > .001) {
+        // At rest the same solver reproduces the original feet; guard widens and staggers them.
+        footTarget.set(side * THREE.MathUtils.lerp(.135, .23, planted) * body.scale.x,
+          .12 * body.scale.y,
+          (side === -1 ? -.14 : .12) * planted * body.scale.z).applyMatrix4(bodyInverse);
+        hintVector.set(0, 0, -1);
+        desiredRotation.setFromEuler(euler.set(0, -body.rotation.y + side * planted * .10, 0));
+        const [hipBase, kneeBase, ankleBase] = base;
+        hipBase.copy(hip.quaternion); kneeBase.copy(knee.quaternion); ankleBase.copy(ankle.quaternion);
+        solveLimb(hip, knee, ankle, footTarget, hintVector, .355, .385, desiredRotation);
+        // Walking/airborne motion is retained through the transition into a planted stance.
+        hip.quaternion.slerp(hipBase, 1 - planted);
+        knee.quaternion.slerp(kneeBase, 1 - planted);
+        ankle.quaternion.slerp(ankleBase, 1 - planted);
+      }
+    }
+    for (const { arm, elbow, hand, side } of arms) {
+      const cycle = phase + (side === 1 ? Math.PI : 0);
+      arm.rotation.set(-Math.sin(cycle) * stride * .85 - airborne * .35, 0, side * (.10 + breath * .009 + airborne * .16));
+      elbow.rotation.set(-.16 - motion * (sprinting ? .80 : .35) - airborne * (verticalVelocity > 0 ? .60 : .30), 0, 0);
+      hand.rotation.set(0, 0, 0);
+    }
+    // The pole has a stable two-handed ready pose even before an attack.
+    const armWeight = equipped ? Math.max(.90, stance) : stance;
+    if (equipped && stance < 1) {
+      // Equipped walking preserves a modest counter-sway without loosening the grip.
+      pose.torsoY += Math.sin(phase) * motion * .025 * (1 - stance);
+    }
+    headingToTorso.copy(body.quaternion).multiply(torso.quaternion).invert();
+    if (armWeight > .001) {
+      desiredRotation.setFromEuler(euler.set(pose.staffX, pose.staffY, pose.staffZ));
+      staffDirection.set(0, 1, 0).applyQuaternion(desiredRotation);
+      leftGrip.set(pose.rightX, pose.rightY, pose.rightZ).addScaledVector(staffDirection, -.24);
+      for (const {arm, elbow, hand, side, base} of arms) {
+        const prefix = side === -1 ? 'left' : 'right';
+        handTarget.set(pose[`${prefix}X`], pose[`${prefix}Y`], pose[`${prefix}Z`]);
+        if (equipped && side === -1) handTarget.lerp(leftGrip, pose.grip);
+        handTarget.applyQuaternion(headingToTorso);
+        hintVector.set(side * .50, -1, .08);
+        const [armBase, elbowBase, wristBase] = base;
+        armBase.copy(arm.quaternion); elbowBase.copy(elbow.quaternion); wristBase.copy(hand.quaternion);
+        desiredRotation.setFromEuler(euler.set(pose[`${prefix}RX`], pose[`${prefix}RY`], pose[`${prefix}RZ`])).premultiply(headingToTorso);
+        solveLimb(arm, elbow, hand, handTarget, hintVector, .30, Math.hypot(.292,.012), desiredRotation);
+        arm.quaternion.slerp(armBase, 1 - armWeight);
+        elbow.quaternion.slerp(elbowBase, 1 - armWeight);
+        hand.quaternion.slerp(wristBase, 1 - armWeight);
+      }
+    }
+    if (equipped) {
+      // Convert the staff's authored heading-space orientation into the actual gripping hand.
+      inverseRotation.copy(arms[1].arm.quaternion).multiply(arms[1].elbow.quaternion).multiply(arms[1].hand.quaternion).invert();
+      desiredRotation.setFromEuler(euler.set(pose.staffX, pose.staffY, pose.staffZ)).premultiply(headingToTorso);
+      pole.quaternion.copy(inverseRotation).multiply(desiredRotation);
+    } else pole.rotation.set(0, 0, 0);
+    const turnVelocity = dt > 0 ? (torso.rotation.y - oldTorsoYaw) / dt : 0;
+    oldTorsoYaw = torso.rotation.y;
+    tailLag += (THREE.MathUtils.clamp(-turnVelocity * .025, -.25, .25) - tailLag) * (1 - Math.exp(-dt * 8));
+    tail.rotation.set(Math.sin(time * 1.6 + .7) * .055 - airborne * .12,
+      Math.sin(time * 1.9) * .16 + Math.sin(phase) * motion * .10 + tailLag,
+      Math.sin(time * 1.5) * .04);
     for (const {hand, side} of firstPersonHands) {
-      const active = side === activeSide || (poleAttack && side === 1);
-      const punch = active ? weight : weight * 0.12;
-      const bob = Math.sin(phase + side) * motion * 0.012;
-      hand.position.set(side * 0.20 - side * punch * 0.11, -0.24 + bob, -0.43 - punch * 0.32);
-      hand.rotation.set(-0.12 - punch * 0.20, -side * punch * 0.18, side * punch * 0.15);
-      if (stage === 3 && active) {
-        hand.position.y += punch * 0.29;
-        hand.rotation.x -= punch * 0.8;
-      }
-      if (stage === 4 && active) hand.position.z -= punch * 0.12;
+      const prefix = side === -1 ? 'fpL' : 'fpR';
+      const bob = Math.sin(phase + side) * motion * .012;
+      const weight = equipped ? 1 : stance;
+      hand.position.set(THREE.MathUtils.lerp(side * .20, pose[`${prefix}X`], weight),
+        THREE.MathUtils.lerp(-.24, pose[`${prefix}Y`], weight) + bob,
+        THREE.MathUtils.lerp(-.43, pose[`${prefix}Z`], weight));
+      hand.rotation.set(pose[`${prefix}RX`] * weight, pose[`${prefix}RY`] * weight, pose[`${prefix}RZ`] * weight);
     }
-    firstPersonPole.rotation.set(-0.18, 0, -0.20);
-    if (poleAttack) {
-      firstPersonPole.rotation.x += (stage === 2 ? -1.2 : 0.4) * weight;
-      firstPersonPole.rotation.z += stage === 3 ? Math.sin(progress * Math.PI * 4) * 2.4 * weight
-        : (stage === 1 ? 1 : -1) * weight;
+    // A second grip follows the staff in camera space, instead of the pole orbiting loose fists.
+    if (equipped) {
+      const fpRight = firstPersonHands[1].hand;
+      desiredRotation.setFromEuler(euler.set(pose.fpStaffX, pose.fpStaffY, pose.fpStaffZ));
+      inverseRotation.copy(fpRight.quaternion).invert();
+      firstPersonPole.quaternion.copy(inverseRotation).multiply(desiredRotation);
+      staffDirection.set(0, 1, 0).applyQuaternion(desiredRotation);
+      // Align the visible offhand fist with the shaft, including its offset inside the right hand.
+      leftGrip.copy(firstPersonPole.position).applyQuaternion(fpRight.quaternion).add(fpRight.position)
+        .addScaledVector(staffDirection, -.24 * .62);
+      endpoint.set(0, 0, -.055).applyQuaternion(firstPersonHands[0].hand.quaternion);
+      leftGrip.sub(endpoint);
+      firstPersonHands[0].hand.position.lerp(leftGrip, pose.grip);
     }
   }
   update();

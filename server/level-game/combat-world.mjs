@@ -7,9 +7,9 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
   const group=new THREE.Group();group.name='Plaza practice';scene.add(group);
   const ownColliders=[];
   const targets=[
-    {id:'practice-west',name:'West practice dummy',x:-8,y:0.14,z:3,radius:0.58,height:1.65},
-    {id:'practice-east',name:'East practice dummy',x:8,y:0.14,z:3,radius:0.58,height:1.65},
-    {id:'practice-garden',name:'Garden practice dummy',x:12.7,y:0.14,z:-8,radius:0.58,height:1.65},
+    {id:'practice-west',name:'West practice dummy',x:-8,y:0.14,z:3,radius:0.31,height:1.65},
+    {id:'practice-east',name:'East practice dummy',x:8,y:0.14,z:3,radius:0.31,height:1.65},
+    {id:'practice-garden',name:'Garden practice dummy',x:12.7,y:0.14,z:-8,radius:0.31,height:1.65},
   ];
   const wood=new THREE.MeshStandardMaterial({color:0x896847,roughness:0.95});
   const endGrain=new THREE.MeshStandardMaterial({color:0xb39164,roughness:1});
@@ -68,7 +68,7 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
     mesh(labelGeometry,labelMaterial,prop,0,0.32,0.255);
     const solid={minX:target.x-0.575,maxX:target.x+0.575,minY:target.y,maxY:target.y+target.height,minZ:target.z-0.41,maxZ:target.z+0.41};
     ownColliders.push(solid);targetColliders.set(target.id,solid);
-    states.set(target.id,{pivot,straw,age:1,flash:0,force:0,dirX:0,dirZ:1});
+    states.set(target.id,{pivot,straw,flash:0,angleX:0,angleZ:0,velocityX:0,velocityZ:0});
   }
   const hitTargets=targets.map(target=>({...target,collider:targetColliders.get(target.id)}));
   // A fixed particle pool and one instanced draw call avoid allocation on frames.
@@ -80,7 +80,15 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
   transform.scale.setScalar(0);transform.updateMatrix();
   for(let i=0;i<particleCount;i++)particleMesh.setMatrixAt(i,transform.matrix);
   particleMesh.instanceMatrix.needsUpdate=true;
-  let nextParticle=0,hitCount=0;
+  // A very brief contact ring makes the exact impact readable without covering
+  // either fighter. Each slot owns its material so overlapping hits fade apart.
+  const impactGeometry=new THREE.RingGeometry(0.065,0.10,16);
+  const impacts=Array.from({length:4},()=>{
+    const material=new THREE.MeshBasicMaterial({color:0xfff0cb,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide});
+    const ring=new THREE.Mesh(impactGeometry,material);ring.visible=false;group.add(ring);
+    return {ring,age:1,strength:1};
+  });
+  let nextParticle=0,nextImpact=0,hitCount=0;
   const seenAttacks=new Set();
   function strike(attack) {
     if(!attack) return null;
@@ -92,31 +100,58 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
     const target=findHitTarget(attack,hitTargets,worldColliders);
     if(!target)return null;
     const state=states.get(target.id),distance=Math.hypot(target.x-attack.x,target.z-attack.z)||1;
-    state.dirX=(target.x-attack.x)/distance;state.dirZ=(target.z-attack.z)/distance;
-    state.age=0;state.flash=1;state.force=attack.kind==='kick'?0.28:0.19;
-    state.straw.emissiveIntensity=0.8;
+    const dirX=(target.x-attack.x)/distance,dirZ=(target.z-attack.z)/distance;
+    const stage=Number.isFinite(attack.stage)?Math.max(1,Math.min(4,attack.stage)):1;
+    const strength=(attack.kind==='pole'?1.18:1)+(stage-1)*0.13;
+    // Add momentum instead of restarting a sine wave. A follow-up can interrupt
+    // the settling target naturally, and a strike from behind reverses its lean.
+    state.velocityX=THREE.MathUtils.clamp(state.velocityX+dirZ*3.2*strength,-6,6);
+    state.velocityZ=THREE.MathUtils.clamp(state.velocityZ-dirX*3.2*strength,-6,6);
+    state.flash=1;state.straw.emissiveIntensity=0.36;
     const hitY=Math.min(target.y+target.height,Math.max(target.y,attack.y+(attack.strikeHeight??0.85)));
-    const hitX=target.x-state.dirX*0.31, hitZ=target.z-state.dirZ*0.31;
+    const hitX=target.x-dirX*0.32, hitZ=target.z-dirZ*0.32;
+    const impact=impacts[nextImpact];nextImpact=(nextImpact+1)%impacts.length;
+    impact.age=0;impact.strength=strength;
+    impact.ring.position.set(hitX-dirX*0.015,hitY,hitZ-dirZ*0.015);
+    impact.ring.rotation.set(0,Math.atan2(-dirX,-dirZ),0);
+    impact.ring.scale.setScalar(0.65);impact.ring.material.opacity=0.8;impact.ring.visible=true;
     for(let i=0;i<8;i++) {
       const particle=particles[nextParticle];nextParticle=(nextParticle+1)%particleCount;
       const angle=i*Math.PI/4+hitCount*0.61;
       particle.x=hitX;particle.y=hitY;particle.z=hitZ;
-      particle.vx=Math.cos(angle)*0.8-state.dirX*0.75;
-      particle.vy=0.7+(i%3)*0.35;
-      particle.vz=Math.sin(angle)*0.8-state.dirZ*0.75;
-      particle.life=0.34+(i%3)*0.05;particle.size=0.035+(i%2)*0.02;
+      // Straw chips fan outward from the point of contact, then fall and fade.
+      const lateral=Math.cos(angle)*0.65*strength;
+      particle.vx=dirZ*lateral-dirX*0.55;
+      particle.vy=0.3+Math.sin(angle)*0.55+(i%3)*0.16;
+      particle.vz=-dirX*lateral-dirZ*0.55;
+      particle.life=0.22+(i%3)*0.04;particle.size=0.022+(i%2)*0.012;
     }
     hitCount++;
     return {id:target.id,name:target.name,damage:Number.isFinite(attack.damage)?Math.max(0,attack.damage):1,x:hitX,y:hitY,z:hitZ};
   }
   function update(time,dt=1/60) {
     const delta=Number.isFinite(dt)?Math.max(0,Math.min(dt,0.05)):0;
+    // Exact underdamped spring integration is stable across frame rates and
+    // keeps the fixed wooden base planted while the post absorbs the blow.
+    const damping=7.8,frequency=17;
+    const decay=Math.exp(-damping*delta),cos=Math.cos(frequency*delta),sin=Math.sin(frequency*delta);
     for(const state of states.values()) {
-      state.age+=delta;state.flash=Math.max(0,state.flash-delta*6);
-      const wobble=Math.sin(state.age*22)*state.force*Math.exp(-state.age*8);
-      state.pivot.rotation.x=state.dirZ*wobble;
-      state.pivot.rotation.z=-state.dirX*wobble;
-      state.straw.emissiveIntensity=state.flash*0.8;
+      const x=state.angleX,z=state.angleZ;
+      const sx=(state.velocityX+damping*x)/frequency,sz=(state.velocityZ+damping*z)/frequency;
+      state.angleX=decay*(x*cos+sx*sin);state.angleZ=decay*(z*cos+sz*sin);
+      state.velocityX=decay*((-damping*x+frequency*sx)*cos+(-damping*sx-frequency*x)*sin);
+      state.velocityZ=decay*((-damping*z+frequency*sz)*cos+(-damping*sz-frequency*z)*sin);
+      state.pivot.rotation.x=state.angleX;state.pivot.rotation.z=state.angleZ;
+      state.flash=Math.max(0,state.flash-delta*12);
+      state.straw.emissiveIntensity=state.flash*state.flash*0.36;
+    }
+    for(const impact of impacts) {
+      if(impact.age>=0.16)continue;
+      impact.age+=delta;
+      const progress=Math.min(1,impact.age/0.16);
+      impact.ring.scale.setScalar(0.65+progress*2.1*impact.strength);
+      impact.ring.material.opacity=(1-progress)*(1-progress)*0.8;
+      impact.ring.visible=progress<1;
     }
     for(let i=0;i<particleCount;i++) {
       const particle=particles[i];

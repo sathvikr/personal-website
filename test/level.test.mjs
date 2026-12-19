@@ -135,7 +135,7 @@ test('concurrent submissions cannot exceed the password attempt limit', async t 
 
 test('game scripts and rendering library require a valid session', async t => {
   const { base, login } = await openServer(t);
-  const scripts = ['physics.mjs', 'combat.mjs', 'combat-world.mjs', 'hit-detection.mjs', 'game-ui.mjs'];
+  const scripts = ['physics.mjs', 'combat.mjs', 'combat-world.mjs', 'attack-motion.mjs', 'hit-detection.mjs', 'game-ui.mjs'];
   for (const name of scripts) assert.equal((await fetch(base + '/level/assets/' + name)).status, 401, name);
   const cookie = (await login()).headers.get('set-cookie').split(';')[0];
   for (const name of scripts) {

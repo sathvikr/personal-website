@@ -9,6 +9,9 @@ export const COMBOS = Object.freeze([
 
 const combosById = new Map(COMBOS.map(combo => [combo.id, combo]));
 const basicPole = { id: 'basic-pole', name: 'Power Pole', kind: 'pole', steps: 1 };
+// Windup, contact and follow-through are all inside these authored clip lengths.
+const attackDurations = { punch: [.42, .46, .56, .62], pole: [.54, .58, .72] };
+const recoveryTime = attack => attack.stage >= 3 ? .12 : .08;
 const count = value => Number.isFinite(value) ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value))) : 0;
 const practiceFor = (progress, combo) => combo.kind === 'pole' ? count(progress.poleHits) : count(progress.hits);
 
@@ -98,9 +101,9 @@ export function createCombat({ gadgets = [], progress = createProgress() } = {})
     active = {
       id: nextId++, kind: combo.kind, stage, comboId: combo.id,
       label: combo.steps > 1 ? `${combo.name} · ${stage}/${combo.steps}` : combo.name,
-      reach: (combo.kind === 'pole' ? 2.9 : 1.55) + (stage - 1) * .08,
+      reach: (combo.kind === 'pole' ? 1.0 : .60) + (stage - 1) * .02,
       damage: (combo.kind === 'pole' ? 14 : 10) + (stage - 1) * 4,
-      startedAt, duration: (combo.kind === 'pole' ? .42 : .32) + (stage - 1) * .035,
+      startedAt, duration: attackDurations[combo.kind][stage - 1],
       combo, struck: false,
     };
     buffered = false;
@@ -129,7 +132,7 @@ export function createCombat({ gadgets = [], progress = createProgress() } = {})
       buffered = false;
       if (finished.stage >= finished.combo.steps) {
         chain = null;
-        blockedUntil = Math.max(blockedUntil, endsAt + .25);
+        blockedUntil = Math.max(blockedUntil, endsAt + recoveryTime(finished));
       } else {
         chain = { comboId: finished.comboId, stage: finished.stage, endedAt: endsAt };
         if (continueChain) start(finished.combo, finished.stage + 1, endsAt);
@@ -174,7 +177,7 @@ export function createCombat({ gadgets = [], progress = createProgress() } = {})
       return { attack: snapshot(), strikes: pendingStrikes.splice(0) };
     },
     cancel() {
-      if (active) blockedUntil = Math.max(blockedUntil, active.startedAt + active.duration + .25);
+      if (active) blockedUntil = Math.max(blockedUntil, active.startedAt + active.duration + recoveryTime(active));
       active = null;
       buffered = false;
       chain = null;

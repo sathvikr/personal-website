@@ -158,6 +158,8 @@ test('production default opens the playable game without the old dashboard confi
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(html, /<canvas[^>]+id="world"/);
+  assert.match(html, /F · equip Kunai/);
+  assert.doesNotMatch(html, /Power Pole|Dragon Rush/);
   assert.match(html, /src="\/level\/assets\/game.mjs"/);
   for (const name of ['game.mjs','world.mjs','avatar.mjs','camera.mjs','three.core.js']) {
     assert.equal((await fetch(base + '/level/assets/' + name, {headers:{cookie}})).status, 200, name);

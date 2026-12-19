@@ -7,7 +7,6 @@ const punchGuard = {
   rightX: .235, rightY: .35, rightZ: -.36,
   leftRX: 1.30, leftRY: -.10, leftRZ: -.12,
   rightRX: 1.22, rightRY: .12, rightRZ: .12,
-  grip: 0, staffX: 0, staffY: 0, staffZ: 0,
   leftKick: 0, rightKick: 0,
   leftFootX: -.23, leftFootY: .12, leftFootZ: -.14, leftFootRX: 0, leftFootRY: -.10, leftFootRZ: 0,
   rightFootX: .23, rightFootY: .12, rightFootZ: .12, rightFootRX: 0, rightFootRY: .10, rightFootRZ: 0,
@@ -17,21 +16,20 @@ const punchGuard = {
   fpRX: .21, fpRY: -.23, fpRZ: -.37,
   fpLRX: -.15, fpLRY: .14, fpLRZ: -.12,
   fpRRX: -.15, fpRRY: -.14, fpRRZ: .12,
-  fpStaffX: -.18, fpStaffY: 0, fpStaffZ: -.20,
+  fpBladeX: 0, fpBladeY: 0, fpBladeZ: 0,
 };
-const poleGuard = {
-  ...punchGuard, drop: .075, pelvisYaw: -.12, torsoY: -.16,
-  rightX: .16, rightY: .30, rightZ: -.30,
-  leftX: -.12, leftY: .38, leftZ: -.35,
-  grip: 1, staffX: -.22, staffY: 0, staffZ: -.62,
-  fpRX: .23, fpRY: -.18, fpRZ: -.43,
-  fpLX: -.09, fpLY: -.13, fpLZ: -.49,
-  fpStaffX: -.25, fpStaffZ: -.64,
+const kunaiGuard = {
+  ...punchGuard, drop: .085, pelvisYaw: -.10, torsoY: -.12,
+  leftX: -.25, leftY: .46, leftZ: -.32,
+  rightX: .38, rightY: .25, rightZ: -.35,
+  rightRX: -.66, rightRY: .08, rightRZ: .26,
+  fpRX: .25, fpRY: -.21, fpRZ: -.42, fpRRZ: .30,
+  fpBladeX: -.62, fpBladeY: .18, fpBladeZ: .33,
 };
 export const ATTACK_POSE_FIELDS = Object.freeze(Object.keys(punchGuard));
 const key = (t, guard, edits = {}, ease = 'smooth') => ({ t, ease, pose: {...guard, ...edits} });
 const p = (t, edits, ease) => key(t, punchGuard, edits, ease);
-const s = (t, edits, ease) => key(t, poleGuard, edits, ease);
+const k = (t, edits, ease) => key(t, kunaiGuard, edits, ease);
 const punchClips = [
   [p(0), p(.22, {torsoY: .03, leftX: -.28, leftY: .42, leftZ: -.32, shiftZ: .015,
     fpLX: -.23, fpLY: -.18, fpLZ: -.33}),
@@ -100,61 +98,89 @@ const punchClips = [
     rightKick: 1, fpRightFootVisible: 1, fpRightFootX: .18, fpRightFootY: -.49, fpRightFootZ: -.37, fpRightFootRX: .7, fpRightFootRY: .15, fpRightFootRZ: .3}),
    p(.94), p(1)],
 ];
-const poleClips = [
-  [s(0), s(.23, {torsoY: -.44, pelvisYaw: -.23, shiftZ: .02, drop: .105,
-    rightX: .32, rightY: .33, rightZ: -.10, staffX: .05, staffY: -.20, staffZ: -.80,
-    fpRX: .36, fpRY: -.10, fpRZ: -.33, fpStaffX: .2, fpStaffZ: -.75}),
-   s(.45, {torsoY: .30, pelvisYaw: .15, shiftZ: -.11, shiftX: .02,
-    rightX: .055, rightY: .22, rightZ: -.36, staffX: -1.12, staffY: .10, staffZ: .20,
-    fpRX: .005, fpRY: -.20, fpRZ: -.65, fpStaffX: -1.05, fpStaffZ: 1.12}, 'strike'),
-   s(.61, {torsoY: .43, pelvisYaw: .22, shiftZ: -.10,
-    rightX: -.04, rightY: .13, rightZ: -.30, staffX: -1.25, staffY: .15, staffZ: 1.40,
-    fpRX: -.19, fpRY: -.31, fpRZ: -.52, fpStaffX: -.80, fpStaffZ: 1.7}),
-   s(.82, {torsoY: .08, rightX: .12, rightY: .18, rightZ: -.29, staffX: -.42, staffZ: -.15,
-    fpRX: .10, fpRY: -.26, fpRZ: -.45, fpStaffZ: -.2}), s(1)],
-  [s(0), s(.23, {drop: .105, shiftZ: .045, torsoY: .27, pelvisYaw: .15,
-    rightX: .20, rightY: .20, rightZ: -.18, staffX: -1.1, staffY: -.35, staffZ: .15,
-    fpRX: .25, fpRY: -.27, fpRZ: -.30, fpStaffX: -1.12, fpStaffZ: .2}),
-   s(.45, {drop: .07, shiftZ: -.15, torsoY: -.25, pelvisYaw: -.15,
-    rightX: .17, rightY: .31, rightZ: -.48, staffX: -1.55, staffY: .10, staffZ: .08,
-    fpRX: .065, fpRY: -.17, fpRZ: -.79, fpStaffX: -1.47, fpStaffZ: .08}, 'strike'),
-   s(.60, {drop: .075, shiftZ: -.16, torsoY: -.29, pelvisYaw: -.16,
-    rightX: .15, rightY: .31, rightZ: -.48, staffX: -1.58, staffY: .10, staffZ: .08,
-    fpRX: .055, fpRY: -.18, fpRZ: -.76, fpStaffX: -1.5, fpStaffZ: .1}),
-   s(.80, {torsoY: -.23, rightX: .22, rightY: .23, rightZ: -.36, staffX: -.75, staffZ: .3,
-    fpRX: .18, fpRY: -.24, fpRZ: -.49, fpStaffX: -.8, fpStaffZ: .4}), s(1)],
-  [s(0), s(.22, {drop: .12, shiftZ: .02, torsoY: .42, pelvisYaw: .20,
-    rightX: .32, rightY: .45, rightZ: -.14, staffX: -.1, staffZ: -1.65, grip: 0,
-    leftX: -.22, leftY: .41, leftZ: -.34,
-    fpRX: .32, fpRY: .02, fpRZ: -.37, fpStaffX: -.05, fpStaffZ: -1.65}),
-   s(.45, {drop: .065, shiftZ: -.14, torsoY: -.58, pelvisYaw: -.28, torsoX: .13,
-    rightX: .13, rightY: .40, rightZ: -.49, staffX: 1.55, staffY: .12, staffZ: -3.05, grip: 0,
-    leftX: -.24, leftY: .42, leftZ: -.30,
-    fpRX: .07, fpRY: -.08, fpRZ: -.69, fpStaffX: 1.5, fpStaffZ: -3.05}, 'strike'),
-   s(.63, {drop: .10, shiftZ: -.11, torsoY: -.66, pelvisYaw: -.30, torsoX: .13,
-    rightX: -.04, rightY: .18, rightZ: -.35, staffX: .1, staffZ: -4.65, grip: 0,
-    fpRX: -.17, fpRY: -.29, fpRZ: -.52, fpStaffX: .1, fpStaffZ: -4.65}),
-   s(.84, {torsoY: -.32, rightX: .10, rightY: .19, rightZ: -.31, staffX: -.22, staffZ: -5.35, grip: .5,
-    fpRX: .10, fpRY: -.27, fpRZ: -.45, fpStaffZ: -5.45}),
-   s(1, {staffZ: -.62 - Math.PI * 2, fpStaffZ: -.64 - Math.PI * 2})],
+// Each follow-through doubles as the next chamber, so fast clicks keep the
+// blade on the same side of the body while the hips change direction.
+const lowCut = {
+  pelvisYaw: .25, torsoX: .15, torsoY: .53, torsoZ: .10, shiftZ: -.10, drop: .12,
+  rightX: -.23, rightY: .18, rightZ: -.45,
+  rightRX: -2.10, rightRY: .20, rightRZ: .88,
+  leftX: -.34, leftY: .49, leftZ: -.17,
+  fpLX: -.28, fpLY: -.13, fpLZ: -.37,
+  fpRX: -.15, fpRY: -.24, fpRZ: -.54, fpRRX: .32, fpRRY: .46, fpRRZ: .70,
+  fpBladeX: -1.97, fpBladeY: .08, fpBladeZ: .81,
+};
+const highCut = {
+  pelvisYaw: -.12, torsoX: .02, torsoY: -.26, torsoZ: -.05, shiftZ: -.04, drop: .055,
+  rightX: .56, rightY: .57, rightZ: -.32,
+  rightRX: -.62, rightRY: -.12, rightRZ: -.54,
+  fpRX: .32, fpRY: -.07, fpRZ: -.48, fpRRX: .26, fpRRY: .07, fpRRZ: -.30,
+  fpBladeX: -.72, fpBladeY: -.10, fpBladeZ: -.43,
+};
+const kunaiClips = [
+  // Shoulder-high draw, diagonal downward cut, then lift back to guard.
+  [k(0), k(.22, {...highCut, torsoY: -.36, rightZ: -.17, rightY: .64, shiftZ: .01}),
+   k(.45, {pelvisYaw: .14, torsoY: .31, torsoX: .11, shiftZ: -.11, shiftX: .02,
+    rightX: .10, rightY: .45, rightZ: -.58, rightRX: -1.64, rightRY: .11, rightRZ: .21,
+    leftX: -.31, leftY: .46, leftZ: -.23,
+    fpLX: -.26, fpLY: -.15, fpRX: .19, fpRY: -.165, fpRZ: -.68, fpRRX: .55, fpRRY: .27, fpRRZ: .50,
+    fpBladeX: -.86, fpBladeY: -.38, fpBladeZ: .58}, 'slice'),
+   k(.68, lowCut),
+   k(.84, {torsoY: .16, rightX: .13, rightY: .15, rightZ: -.39, rightRX: -1.38, rightRZ: .38,
+    fpRX: .11, fpRY: -.27, fpRZ: -.46, fpBladeX: -1.16}), k(1)],
+  // Uncoil from the left hip into a rising backhand.
+  [k(0, lowCut), k(.22, {...lowCut, torsoY: .58, rightX: -.27, rightY: .11, shiftZ: -.045, drop: .14}),
+   k(.45, {pelvisYaw: .12, torsoY: .19, torsoX: .09, shiftZ: -.105, drop: .09,
+    rightX: .04, rightY: .39, rightZ: -.55, rightRX: -1.43, rightRY: -.08, rightRZ: .07,
+    leftX: -.31, leftY: .46, leftZ: -.23,
+    fpLX: -.26, fpLY: -.16, fpRX: -.15, fpRY: -.145, fpRZ: -.67, fpRRX: .52, fpRRY: .34, fpRRZ: -.19,
+    fpBladeX: -.92, fpBladeY: .38, fpBladeZ: -.55}, 'slice'),
+   k(.68, highCut), k(1)],
+  // Pull the elbow in and rotate through the shoulder for a straight finish.
+  [k(0, highCut), k(.22, {pelvisYaw: -.16, torsoY: -.24, shiftZ: .015, drop: .12,
+    rightX: .41, rightY: .30, rightZ: -.17, rightRX: -1.34, rightRZ: .48,
+    fpRX: .29, fpRY: -.24, fpRZ: -.33, fpBladeX: -1.04, fpBladeZ: .65}),
+   k(.45, {pelvisYaw: .22, torsoY: .41, torsoX: .15, shiftZ: -.15, shiftX: .03, drop: .075,
+    rightX: .06, rightY: .44, rightZ: -.68, rightRX: -1.48, rightRZ: .16,
+    leftX: -.31, leftY: .47, leftZ: -.19,
+    fpLX: -.27, fpLY: -.18, fpRX: .19, fpRY: -.147, fpRZ: -.78, fpRRX: .6, fpRRY: .22, fpRRZ: .18,
+    fpBladeX: -.93, fpBladeY: -.38, fpBladeZ: .58}, 'strike'),
+   k(.58, {pelvisYaw: .23, torsoY: .44, torsoX: .17, shiftZ: -.16, shiftX: .03,
+    rightX: .05, rightY: .42, rightZ: -.68, rightRX: -1.50, rightRZ: .14,
+    leftX: -.31, leftY: .47, leftZ: -.19,
+    fpLX: -.27, fpLY: -.18, fpRX: .18, fpRY: -.16, fpRZ: -.79, fpRRX: .6, fpRRY: .22, fpRRZ: .20,
+    fpBladeX: -.91, fpBladeY: -.38, fpBladeZ: .56}),
+   k(.82, {torsoY: .11, rightX: .31, rightY: .26, rightZ: -.41, rightRX: -1.08,
+    fpRX: .21, fpRY: -.24, fpRZ: -.47, fpBladeX: -.90}), k(1)],
 ];
 const smooth = t => t * t * (3 - 2 * t);
 export function createAttackPose() { return {...punchGuard}; }
 export function sampleAttackPose(kind, stage, progress, out = createAttackPose()) {
-  const guard = kind === 'pole' ? poleGuard : punchGuard;
+  const guard = kind === 'kunai' ? kunaiGuard : punchGuard;
   if (!Number.isFinite(progress)) {
     for (const name of ATTACK_POSE_FIELDS) out[name] = guard[name];
     return out;
   }
-  const clips = kind === 'pole' ? poleClips : punchClips;
+  const clips = kind === 'kunai' ? kunaiClips : punchClips;
   const clip = clips[Math.min(clips.length, Math.max(1, Math.round(stage) || 1)) - 1];
   const t = Math.max(0, Math.min(1, progress));
   let i = 1;
   while (i < clip.length - 1 && clip[i].t < t) i++;
   const a = clip[i - 1], b = clip[i];
-  let u = (t - a.t) / (b.t - a.t);
+  const u = (t - a.t) / (b.t - a.t);
+  // A cut carries momentum through contact. Use a cubic with a shared
+  // tangent at contact and zero velocity at each end of the swing.
+  if (b.ease === 'slice' || a.ease === 'slice') {
+    const entering = b.ease === 'slice';
+    const start = entering ? a : clip[i - 2], end = entering ? clip[i + 1] : b;
+    const h = (entering ? u * u * (u - 1) : u * (1 - u) ** 2) * 1.5 * (b.t - a.t) / (end.t - start.t);
+    const weight = smooth(u);
+    for (const name of ATTACK_POSE_FIELDS) {
+      out[name] = a.pose[name] + (b.pose[name] - a.pose[name]) * weight + (end.pose[name] - start.pose[name]) * h;
+    }
+    return out;
+  }
   // The strike accelerates out of the chamber; recovery is deliberately softer.
-  u = b.ease === 'strike' ? u * u : smooth(u);
-  for (const name of ATTACK_POSE_FIELDS) out[name] = a.pose[name] + (b.pose[name] - a.pose[name]) * u;
+  const weight = b.ease === 'strike' ? u * u : smooth(u);
+  for (const name of ATTACK_POSE_FIELDS) out[name] = a.pose[name] + (b.pose[name] - a.pose[name]) * weight;
   return out;
 }

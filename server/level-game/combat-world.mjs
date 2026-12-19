@@ -13,19 +13,18 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
   ];
   const wood=new THREE.MeshStandardMaterial({color:0x896847,roughness:0.95});
   const endGrain=new THREE.MeshStandardMaterial({color:0xb39164,roughness:1});
-  const rope=new THREE.MeshStandardMaterial({color:0xa58a55,roughness:1});
-  const dark=new THREE.MeshStandardMaterial({color:0x5a6256,roughness:0.95});
-  const targetInk=new THREE.MeshStandardMaterial({color:0xb76e51,roughness:1});
-  const targetPaper=new THREE.MeshStandardMaterial({color:0xf1dfae,roughness:1});
+  const indigo=new THREE.MeshStandardMaterial({color:0x253152,roughness:1});
+  const teal=new THREE.MeshStandardMaterial({color:0x46d7c4,roughness:0.9});
+  const gold=new THREE.MeshStandardMaterial({color:0xffc55c,roughness:0.75});
   const strawTemplate=new THREE.MeshStandardMaterial({color:0xcbb076,roughness:1,emissive:0xeebc65,emissiveIntensity:0});
   const boxGeometry=new THREE.BoxGeometry(1,1,1);
   const postGeometry=new THREE.CylinderGeometry(0.065,0.08,1.46,7);
   const bodyGeometry=new THREE.CylinderGeometry(0.25,0.31,0.75,10);
   const capGeometry=new THREE.CylinderGeometry(0.18,0.22,0.29,9);
-  const ringGeometry=new THREE.TorusGeometry(0.29,0.025,4,10);
-  const paperGeometry=new THREE.CircleGeometry(0.2,16);
-  const inkGeometry=new THREE.RingGeometry(0.09,0.12,16);
-  const centerGeometry=new THREE.CircleGeometry(0.04,12);
+  const wrapGeometry=new THREE.CylinderGeometry(0.305,0.312,0.08,10);
+  const discGeometry=new THREE.CircleGeometry(0.20,8);
+  const inkGeometry=new THREE.RingGeometry(0.13,0.162,8);
+  const centerGeometry=new THREE.CircleGeometry(0.085,4);
   const states=new Map(), targetColliders=new Map();
   function mesh(geometry,material,parent,x,y,z,scaleX=1,scaleY=1,scaleZ=1) {
     const item=new THREE.Mesh(geometry,material);item.position.set(x,y,z);item.scale.set(scaleX,scaleY,scaleZ);
@@ -33,8 +32,8 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
   }
   const labelCanvas=document.createElement('canvas');labelCanvas.width=512;labelCanvas.height=128;
   const context=labelCanvas.getContext('2d');
-  context.fillStyle='#586457';context.fillRect(0,0,512,128);
-  context.strokeStyle='#d9c9a4';context.lineWidth=3;context.strokeRect(8,8,496,112);
+  context.fillStyle='#253152';context.fillRect(0,0,512,128);
+  context.strokeStyle='#46d7c4';context.lineWidth=3;context.strokeRect(8,8,496,112);
   context.fillStyle='#f1e5c9';context.textAlign='center';context.textBaseline='middle';
   context.font='500 49px Georgia, serif';context.fillText('PRACTICE',256,66);
   const labelTexture=new THREE.CanvasTexture(labelCanvas);labelTexture.colorSpace=THREE.SRGBColorSpace;
@@ -51,20 +50,19 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
     const straw=strawTemplate.clone();
     mesh(bodyGeometry,straw,pivot,0,0.86,0);
     mesh(capGeometry,straw,pivot,0,1.38,0);
-    // Rope bands curve around the bag, with compact knots at each side.
-    for(const y of [0.58,1.1]) {
-      const ring=mesh(ringGeometry,rope,pivot,0,y,0);ring.rotation.x=Math.PI/2;
-    }
-    for(const sx of [-1,1])mesh(boxGeometry,rope,pivot,sx*0.46,0.85,0,0.07,0.15,0.15);
-    mesh(paperGeometry,targetPaper,pivot,0,0.87,0.301);
-    mesh(inkGeometry,targetInk,pivot,0,0.87,0.307);
-    mesh(centerGeometry,targetInk,pivot,0,0.87,0.311);
+    // The upper cloth band follows the taper of the straw bundle.
+    mesh(wrapGeometry,indigo,pivot,0,0.58,0);
+    mesh(wrapGeometry,indigo,pivot,0,1.13,0,0.86,1,0.86);
+    for(const sx of [-1,1])mesh(boxGeometry,indigo,pivot,sx*0.46,0.85,0,0.07,0.15,0.15);
+    mesh(discGeometry,indigo,pivot,0,0.85,0.30);
+    mesh(inkGeometry,teal,pivot,0,0.85,0.304);
+    mesh(centerGeometry,gold,pivot,0,0.85,0.308);
     // Short straw tufts supply a handcrafted silhouette without many triangles.
     for(let i=0;i<5;i++) {
       const tuft=mesh(boxGeometry,endGrain,pivot,(i-2)*0.05,1.56,0.02,0.025,0.14,0.025);
       tuft.rotation.z=(i-2)*0.17;
     }
-    mesh(boxGeometry,dark,prop,0,0.32,0.22,0.98,0.3,0.06);
+    mesh(boxGeometry,indigo,prop,0,0.32,0.22,0.98,0.3,0.06);
     mesh(labelGeometry,labelMaterial,prop,0,0.32,0.255);
     const solid={minX:target.x-0.575,maxX:target.x+0.575,minY:target.y,maxY:target.y+target.height,minZ:target.z-0.41,maxZ:target.z+0.41};
     ownColliders.push(solid);targetColliders.set(target.id,solid);
@@ -72,13 +70,18 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
   }
   const hitTargets=targets.map(target=>({...target,collider:targetColliders.get(target.id)}));
   // A fixed particle pool and one instanced draw call avoid allocation on frames.
-  const particleCount=24, particles=Array.from({length:particleCount},()=>({x:0,y:0,z:0,vx:0,vy:0,vz:0,life:0,size:0}));
-  const particleMaterial=new THREE.MeshStandardMaterial({color:0xf2cf83,emissive:0x6f4e22,emissiveIntensity:0.3,roughness:1});
+  const particleCount=24, particles=Array.from({length:particleCount},()=>({x:0,y:0,z:0,vx:0,vy:0,vz:0,life:0,size:0,spark:false}));
+  const chipColor=new THREE.Color(0xf2cf83),sparkColor=new THREE.Color(0x85faff);
+  const particleMaterial=new THREE.MeshStandardMaterial({emissive:0x222222,roughness:1});
   const particleMesh=new THREE.InstancedMesh(boxGeometry,particleMaterial,particleCount);
   particleMesh.frustumCulled=false;particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);group.add(particleMesh);
   const transform=new THREE.Object3D();
   transform.scale.setScalar(0);transform.updateMatrix();
-  for(let i=0;i<particleCount;i++)particleMesh.setMatrixAt(i,transform.matrix);
+  for(let i=0;i<particleCount;i++){
+    particleMesh.setMatrixAt(i,transform.matrix);
+    particleMesh.setColorAt(i,chipColor);
+  }
+  particleMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
   particleMesh.instanceMatrix.needsUpdate=true;
   // A very brief contact ring makes the exact impact readable without covering
   // either fighter. Each slot owns its material so overlapping hits fade apart.
@@ -102,11 +105,13 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
     const state=states.get(target.id),distance=Math.hypot(target.x-attack.x,target.z-attack.z)||1;
     const dirX=(target.x-attack.x)/distance,dirZ=(target.z-attack.z)/distance;
     const stage=Number.isFinite(attack.stage)?Math.max(1,Math.min(4,attack.stage)):1;
-    const strength=(attack.kind==='pole'?1.18:1)+(stage-1)*0.13;
+    const blade=attack.kind==='kunai';
+    const strength=(blade&&attack.move==='thrust'?1.18:1)+(stage-1)*0.13;
     // Add momentum instead of restarting a sine wave. A follow-up can interrupt
     // the settling target naturally, and a strike from behind reverses its lean.
     state.velocityX=THREE.MathUtils.clamp(state.velocityX+dirZ*3.2*strength,-6,6);
     state.velocityZ=THREE.MathUtils.clamp(state.velocityZ-dirX*3.2*strength,-6,6);
+    state.straw.emissive.setHex(blade?0x63d7ea:0xeebc65);
     state.flash=1;state.straw.emissiveIntensity=0.36;
     const hitY=Math.min(target.y+target.height,Math.max(target.y,attack.y+(attack.strikeHeight??0.85)));
     const hitX=target.x-dirX*0.32, hitZ=target.z-dirZ*0.32;
@@ -114,11 +119,23 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
     impact.age=0;impact.strength=strength;
     impact.ring.position.set(hitX-dirX*0.015,hitY,hitZ-dirZ*0.015);
     impact.ring.rotation.set(0,Math.atan2(-dirX,-dirZ),0);
+    impact.ring.material.color.setHex(blade?0xbbfaff:0xfff0cb);
     impact.ring.scale.setScalar(0.65);impact.ring.material.opacity=0.8;impact.ring.visible=true;
+    // Bias sparks along the blade's diagonal. A thrust bursts radially.
+    const sweep=attack.move==='cut'?-1:attack.move==='reverse-cut'?1:0;
     for(let i=0;i<8;i++) {
+      particleMesh.setColorAt(nextParticle,blade?sparkColor:chipColor);
       const particle=particles[nextParticle];nextParticle=(nextParticle+1)%particleCount;
       const angle=i*Math.PI/4+hitCount*0.61;
-      particle.x=hitX;particle.y=hitY;particle.z=hitZ;
+      particle.x=hitX;particle.y=hitY;particle.z=hitZ;particle.spark=blade;
+      if(blade) {
+        const right=Math.cos(angle)*1.55+sweep*0.8;
+        particle.vx=-dirZ*right-dirX*0.65;
+        particle.vy=Math.sin(angle)*1.55+sweep*0.8;
+        particle.vz=dirX*right-dirZ*0.65;
+        particle.life=0.12+(i%3)*0.02;particle.size=0.014;
+        continue;
+      }
       // Straw chips fan outward from the point of contact, then fall and fade.
       const lateral=Math.cos(angle)*0.65*strength;
       particle.vx=dirZ*lateral-dirX*0.55;
@@ -126,6 +143,7 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
       particle.vz=-dirX*lateral-dirZ*0.55;
       particle.life=0.22+(i%3)*0.04;particle.size=0.022+(i%2)*0.012;
     }
+    particleMesh.instanceColor.needsUpdate=true;
     hitCount++;
     return {id:target.id,name:target.name,damage:Number.isFinite(attack.damage)?Math.max(0,attack.damage):1,x:hitX,y:hitY,z:hitZ};
   }
@@ -160,8 +178,14 @@ export function createCombatWorld(scene,{colliders:worldColliders=[]}={}) {
         particle.x+=particle.vx*delta;particle.y+=particle.vy*delta;particle.z+=particle.vz*delta;
         particle.vy-=3*delta;
         transform.position.set(particle.x,particle.y,particle.z);
-        transform.rotation.set(particle.life*4,i,particle.life*6);
-        transform.scale.setScalar(particle.size*Math.min(1,particle.life*8));
+        const size=particle.size*Math.min(1,particle.life*8);
+        if(particle.spark) {
+          transform.lookAt(particle.x+particle.vx,particle.y+particle.vy,particle.z+particle.vz);
+          transform.scale.set(size,size,size*5);
+        } else {
+          transform.rotation.set(particle.life*4,i,particle.life*6);
+          transform.scale.setScalar(size);
+        }
       } else transform.scale.setScalar(0);
       transform.updateMatrix();particleMesh.setMatrixAt(i,transform.matrix);
     }

@@ -22,11 +22,11 @@ export function createGameUI({ progress, combat, gadgets, onChange, onMenuChange
     equipment.textContent = equipped?.name || 'Unarmed';
     document.querySelector('#gadget-hint').textContent = selected
       ? `F · ${equipped ? 'put away' : 'equip'} ${selected.name}` : 'No gadget available';
-    document.querySelector('#touch-gadget').textContent = equipped ? 'Put away' : 'Gadget';
+    document.querySelector('#touch-gadget').textContent = equipped ? 'Stow' : selected?.name ?? 'Gadget';
     document.querySelector('#touch-gadget').disabled = !selected;
     gadgetSelect.value = selected?.id || '';
-    const selectedId = equipped ? progress.selectedPoleCombo : progress.selectedCombo;
-    chain.textContent = COMBOS.find(combo => combo.id === selectedId)?.name || (equipped ? 'Pole strike' : 'Basic Punch');
+    const selectedId = equipped ? progress.selectedWeaponCombo : progress.selectedCombo;
+    chain.textContent = COMBOS.find(combo => combo.id === selectedId)?.name || (equipped ? 'Kunai Cut' : COMBOS[0].name);
   }
 
   function refresh() {
@@ -36,12 +36,13 @@ export function createGameUI({ progress, combat, gadgets, onChange, onMenuChange
       return !status.learned && status.available;
     }).length;
     openButton.textContent = ready ? `Scrolls · ${ready}` : 'Scrolls';
-    document.querySelector('#scroll-progress').textContent = `${progress.hits} landed hits · ${progress.poleHits} with the pole`;
+    document.querySelector('#scroll-progress').textContent = `${progress.hits} hits · ${progress.weaponHits} with the kunai`;
     if (!dialog.open) return;
     cards.replaceChildren();
     for (const combo of COMBOS) {
       const status = getComboStatus(progress, combo.id);
-      const selected = (combo.kind === 'pole' ? progress.selectedPoleCombo : progress.selectedCombo) === combo.id;
+      const weapon = combo.kind === 'kunai';
+      const selected = (weapon ? progress.selectedWeaponCombo : progress.selectedCombo) === combo.id;
       const card = document.createElement('article');
       card.className = `scroll-card ${status.learned ? 'learned' : 'locked'}`;
       const header = document.createElement('div');
@@ -54,14 +55,13 @@ export function createGameUI({ progress, combat, gadgets, onChange, onMenuChange
       header.append(title, badge);
       const inputs = document.createElement('p');
       inputs.className = 'scroll-input';
-      inputs.textContent = `Click × ${combo.steps} · ${combo.kind === 'pole' ? 'gadget equipped' : 'unarmed'}`;
+      inputs.textContent = `Click × ${combo.steps} · ${weapon ? 'kunai equipped' : 'unarmed'}`;
       const description = document.createElement('p');
       description.textContent = combo.description;
       const requirement = document.createElement('p');
       requirement.className = 'scroll-requirement';
-      const prerequisite = COMBOS.find(item => item.id === combo.requires);
       requirement.textContent = combo.requiredHits
-        ? `${Math.min(combo.requiredHits, combo.kind === 'pole' ? progress.poleHits : progress.hits)} / ${combo.requiredHits} ${combo.kind === 'pole' ? 'pole ' : ''}hits${prerequisite ? ` · learn ${prerequisite.name} first` : ''}`
+        ? `${combo.requiredHits - status.remainingHits} / ${combo.requiredHits} ${weapon ? 'kunai ' : ''}hits${status.requiresLabel ? ` · learn ${status.requiresLabel} first` : ''}`
         : 'Available from the start';
       const button = document.createElement('button');
       button.type = 'button';

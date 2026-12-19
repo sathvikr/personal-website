@@ -12,17 +12,17 @@
     #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #c8d9df; color: #263a44; font: 16px Georgia, serif; z-index: 5; }
     #loading[hidden] { display: none; }
     #actions { position: fixed; top: 18px; right: 18px; display: flex; gap: 8px; align-items: center; }
-    button { color: #fff; background: #17252f88; border: 1px solid #ffffff45; border-radius: 4px; padding: 7px 12px; font: inherit; cursor: pointer; backdrop-filter: blur(8px); }
-    button:hover, button:focus-visible { background: #17252fcb; outline-color: #fff; }
+    button { color: #fff; background: #15213bd9; border: 1px solid #ffffff45; border-radius: 4px; padding: 7px 12px; font: inherit; cursor: pointer; backdrop-filter: blur(8px); }
+    button:hover, button:focus-visible { background: #19335a; border-color: #8eeadf; outline-color: #fff; }
     form { margin: 0; }
     #hint { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 6px 13px; color: #fff; text-shadow: 0 1px 5px #0009; pointer-events: none; }
     #controls { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); text-align: center; background: #17252f80; padding: 8px 15px; border: 1px solid #ffffff22; border-radius: 4px; backdrop-filter: blur(8px); user-select: none; pointer-events: none; }
     #controls b { color: #fff; font-weight: 650; } #controls span { color: #e7ecef; margin-right: 12px; } #controls span:last-child { margin: 0; }
     #reticle { position: fixed; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: white; box-shadow: 0 0 2px #000; display: none; pointer-events: none; }
     body.first-person #reticle { display: block; }
-    #combat-hud { position: fixed; top: 18px; left: 18px; display: grid; gap: 2px; padding: 10px 13px; max-width: 260px; background: #17252f88; border: 1px solid #ffffff35; border-radius: 4px; backdrop-filter: blur(8px); pointer-events: none; }
-    #equipment-name { font-size: 15px; } #gadget-hint, #combo-name { color: #e5e4d9; font-size: 11px; }
-    #attack-chain { position: fixed; top: 58%; left: 50%; transform: translateX(-50%); font-weight: 700; color: #fff2cb; text-shadow: 0 2px 8px #000; pointer-events: none; }
+    #combat-hud { position: fixed; top: 18px; left: 18px; display: grid; gap: 2px; padding: 9px 15px; max-width: 260px; background: #15213bd9; border-left: 3px solid #5fedd2; border-radius: 2px 5px 5px 2px; backdrop-filter: blur(8px); pointer-events: none; }
+    #equipment-name { font-size: 15px; } #gadget-hint { color: #d1daec; font-size: 11px; } #combo-name { color: #78f1df; font-weight: 600; font-size: 12px; }
+    #attack-chain { position: fixed; bottom: 106px; left: 50%; transform: translateX(-50%); font-weight: 700; color: white; text-shadow: 0 1px 4px #000; pointer-events: none; }
     #combat-message { position: fixed; bottom: 78px; left: 50%; transform: translateX(-50%); width: min(90%, 550px); text-align: center; color: #fff5d9; text-shadow: 0 1px 6px #000; pointer-events: none; }
     #scrolls-dialog { width: min(740px, calc(100% - 24px)); max-height: 84vh; color: #293b40; background: #f1eadb; border: 1px solid #baaa87; border-radius: 10px; padding: 22px; box-shadow: 0 18px 90px #0007; }
     #scrolls-dialog::backdrop { background: #13222ba6; backdrop-filter: blur(4px); }
@@ -31,7 +31,8 @@
     .scroll-intro { margin: 10px 0; color: #526166; } #scroll-progress { font-weight: 650; }
     #scroll-list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
     .scroll-card { background: #fffaf0; border: 1px solid #cfc4ad; border-left: 4px solid #a59a84; border-radius: 5px; padding: 14px; }
-    .scroll-card.learned { border-left-color: #3d7881; } .scroll-card h3 { margin: 0; font-size: 14px; }
+    .scroll-card.learned { border-left-color: #078883; } .scroll-card h3 { margin: 0; font-size: 14px; }
+    .scroll-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .scroll-card p { margin: 8px 0; font-size: 12px; } .scroll-input { color: #48707a; font-weight: 600; }
     .scroll-state { font-size: 10px; white-space: nowrap; color: #6a675e; } .scroll-requirement { color: #746e61; }
     .scroll-card button { background: #3b626d; width: 100%; margin-top: 5px; } .scroll-card button:disabled { background: #ded8cb; color: #777267; cursor: default; }
@@ -44,10 +45,11 @@
       #hint { top: 64px; font-size: 12px; width: 95%; text-align: center; }
       #combat-hud { top: 105px; left: 12px; font-size: 11px; padding: 7px 10px; }
       #combat-message { bottom: 180px; font-size: 12px; }
+      #attack-chain { bottom: 155px; }
       #joystick { display: block; position: fixed; bottom: 30px; left: 25px; width: 120px; height: 120px; border-radius: 50%; border: 1px solid #ffffff80; background: #17252f30; touch-action: none; }
       #stick { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: #ffffff88; border: 1px solid #fff; pointer-events: none; }
       #touch-jump, #touch-attack, #touch-gadget { display: block; position: fixed; width: 66px; height: 66px; border-radius: 50%; touch-action: none; padding: 4px; font-size: 12px; }
-      #touch-jump { bottom: 28px; right: 22px; } #touch-attack { bottom: 104px; right: 22px; background: #805336aa; } #touch-gadget { bottom: 64px; right: 98px; }
+      #touch-jump { bottom: 28px; right: 22px; } #touch-attack { bottom: 104px; right: 22px; background: #006c72e0; } #touch-gadget { bottom: 64px; right: 98px; }
     }
     @media (max-width: 700px) and (pointer: fine) { #controls { font-size: 11px; padding: 6px 8px; } #controls span { margin-right: 6px; } #hint { top: 64px; } }
     @media (max-width: 520px) { #scroll-list { grid-template-columns: 1fr; } #scrolls-dialog { padding: 16px; } #actions { top: 12px; right: 12px; } #actions button { font-size: 12px; padding: 6px 9px; } #combat-hud { top: 105px; left: 12px; padding: 7px 10px; } #hint { top: 55px; width: 95%; text-align: center; font-size: 12px; } }
@@ -61,7 +63,7 @@
     <button id="view" type="button" aria-label="Switch to first-person camera">First person</button>
     <form method="post" action="/level/logout"><button type="submit">Exit</button></form>
   </div>
-  <div id="combat-hud"><strong id="equipment-name">Unarmed</strong><span id="gadget-hint">F · equip Power Pole</span><span id="combo-name">Basic Punch</span></div>
+  <div id="combat-hud"><strong id="equipment-name">Unarmed</strong><span id="combo-name">Spark Jab</span><span id="gadget-hint">F · equip Kunai</span></div>
   <div id="hint" role="status">Click to punch · mouse to look</div>
   <div id="attack-chain" aria-live="off"></div>
   <div id="combat-message" role="status"></div>
@@ -73,7 +75,7 @@
   <button id="touch-gadget" type="button">Gadget</button>
   <dialog id="scrolls-dialog" aria-labelledby="scrolls-title">
     <div class="scroll-toolbar"><h2 id="scrolls-title">Scrolls</h2><button id="close-scrolls" type="button" aria-label="Close scrolls">Close</button></div>
-    <p class="scroll-intro">Land hits on the practice targets beside the fountain to learn new combos. Repeated clicks chain the combo you select.</p>
+    <p class="scroll-intro">Practice by the fountain to unlock scrolls. Choose a combo for each fighting style, then click once per strike.</p>
     <p id="scroll-progress"></p>
     <div id="scroll-list"></div>
     <div class="gadget-row"><label for="gadget-select">Selected gadget</label><select id="gadget-select"></select><span>F to equip</span></div>

@@ -14,13 +14,15 @@ export function createWorld(scene) {
     dark: 0x3f4b4c, roof: 0x7f8176, glass: 0x41616b,
     glassLight: 0x718e91, gold: 0xddac60, wood: 0x815b3e,
     grass: 0x8d9b69, grassLight: 0xa3ad7d, leaf: 0x657d4e,
-    leafLight: 0x89985e, trunk: 0x7b6048, water: 0x73adb2,
+    leafLight: 0x89985e, trunk: 0x7b6048, water: 0x63b3b6,
+    tile: 0x263653, cedar: 0x813f32, blossom: 0xed92a1, petal: 0xffc9cc,
+    lantern: 0xff7048, silk: 0x168a93,
   };
   const mats = Object.fromEntries(Object.entries(palette).map(([name, color]) => [name,
     new THREE.MeshStandardMaterial({ color, roughness: name === 'water' ? 0.25 : 0.88,
       metalness: name === 'glass' || name === 'glassLight' ? 0.18 : 0 })]));
   const world = new THREE.Group();
-  world.name = 'Oldtown City';
+  world.name = 'Gale District';
   scene.add(world);
   const transform = new THREE.Object3D();
   function collider(x, y, z, w, h, d) {
@@ -70,7 +72,7 @@ export function createWorld(scene) {
       else box(x+i,0.033,z,3,0.012,0.15,'white');
     }
   }
-  road(0,47,14,66);
+  road(0,50,14,60);
   road(0,-44,14,32);
   road(0,14,150,12,'x');
   road(0,-35,150,10,'x');
@@ -80,7 +82,8 @@ export function createWorld(scene) {
   box(-9.4,0.08,46,4.6,0.16,55,'paving');box(9.4,0.08,46,4.6,0.16,55,'paving');
   for(const z of [6.9,21.1,-42,-28]) box(0,0.085,z,125,0.17,2,'paving');
   for(const x of [-61.8,61.8])box(x,0.085,0,3.2,0.17,140,'paving');
-  box(0,0.07,-10,33,0.14,35,'paving');
+  box(0,0.07,-10,33,0.14,35,'paving',true);
+  collider(0,.085,6.9,125,.17,2);
   box(0,0.09,-59,28,0.18,19,'paving');
   for(const x of [-16.6,16.6])box(x,0.13,-10,0.32,0.26,35.2,'curb');
   for(const x of [-11.5,11.5])box(x,0.11,47,0.28,0.22,55,'curb');
@@ -94,6 +97,21 @@ export function createWorld(scene) {
   for(const z of [24,-27])for(let x=-6;x<7;x+=1.5)box(x,0.043,z,0.7,0.018,3.2,'white');
   for(const x of [-60,60])for(let z=-38.8;z<-31;z+=1.4)box(x,0.043,z,3.2,0.018,0.65,'white');
 
+  // Glazed hip roofs with wide, layered eaves on the buildings facing the square.
+  function roof(x,y,z,w,d,h) {
+    box(x,y-.22,z,w-.6,.42,d-.6,'cedar');
+    box(x,y,z,w,.2,d,'tile');
+    const slope=new THREE.Mesh(new THREE.CylinderGeometry(.4,Math.SQRT1_2,1,4,1,false,Math.PI/4),mats.tile);
+    slope.position.set(x,y+h/2,z);
+    slope.scale.set(w,h,d);
+    slope.castShadow=slope.receiveShadow=true;
+    world.add(slope);
+    box(x,y+h,z,w*.59,.18,d*.59,'tile');
+    for(const side of [-1,1]) {
+      box(x,y-.14,z+side*(d/2-.14),w,.08,.19,'gold');
+      box(x+side*(w/2-.14),y-.14,z,.19,.08,d,'gold');
+    }
+  }
   // Buildings share materials and their hundreds of windows are instanced.
   function building({x,z,w,d,h,color='cream',floors=3,name,awning=false}) {
     box(x,h/2,z,w,h,d,color,true);
@@ -101,6 +119,7 @@ export function createWorld(scene) {
     box(x,h-0.25,z,w+0.65,0.5,d+0.65,'curb');
     box(x,h+0.12,z,w-0.7,0.24,d-0.7,'roof');
     // Raised parapets cast a crisp silhouette.
+    if (Math.abs(x)<40) roof(x,h+.65,z,w+2.7,d+2.7,2.6);
     for(const sx of [-1,1])box(x+sx*(w/2-0.17),h+0.5,z,0.34,0.8,d,'cream');
     for(const sz of [-1,1])box(x,h+0.5,z+sz*(d/2-0.17),w,0.8,0.34,'cream');
     const floorHeight=(h-1.5)/floors;
@@ -145,8 +164,8 @@ export function createWorld(scene) {
     box(x+w*0.27,h+1,z-d*0.3,0.85,2,0.9,'terracotta');
     box(x+w*0.27,h+2.05,z-d*0.3,1.1,0.18,1.15,'curb');
   }
-  building({x:-29,z:-12,w:20,d:23,h:12.5,color:'terracotta',floors:3,name:'CAFÉ  •  SOLSTICE',awning:true});
-  building({x:30,z:-10,w:21,d:27,h:20,color:'cream',floors:5,name:'HOTEL  MERIDIAN'});
+  building({x:-29,z:-12,w:20,d:23,h:12.5,color:'terracotta',floors:3,name:'PLUM  TEA  HOUSE',awning:true});
+  building({x:30,z:-10,w:21,d:27,h:20,color:'cream',floors:5,name:'CLOUD  REST  INN'});
   building({x:-31,z:-56,w:23,d:24,h:18,color:'sage',floors:4,name:'CITY  ARCHIVES'});
   building({x:30,z:-56,w:24,d:24,h:14.5,color:'rose',floors:3,name:'ATELIER  09',awning:true});
   building({x:-29,z:44,w:23,d:30,h:15.5,color:'cream',floors:4,name:'MERCER  HOUSE'});
@@ -166,9 +185,11 @@ export function createWorld(scene) {
   box(0,19,-58,6.2,5.2,6.2,'cream',true);
   for(const side of [-1,1])for(const x of [-2.2,2.2])box(x,19,-58+side*3.16,0.6,4.8,0.5,'sand');
   box(0,21.8,-58,7.5,0.8,7.5,'curb');
-  const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(5.5,4,4),mats.sage);
-  towerRoof.position.set(0,24.1,-58);towerRoof.rotation.y=Math.PI/4;towerRoof.castShadow=true;world.add(towerRoof);
-  cylinder(0,26.5,-58,0.1,0.1,1.7,'gold',6);
+  roof(0,9,-58,15,15,2.25);
+  roof(0,16.55,-58,12.2,12.2,2);
+  roof(0,22,-58,10,10,2.35);
+  cylinder(0,25.8,-58,.035,.17,3,'gold',6);
+  for(let i=0;i<3;i++) cylinder(0,24.9+i*.45,-58,.45-i*.09,.45-i*.09,.18,'gold',8);
   function clockFace(x,y,z,rotation) {
     const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
     const ctx=canvas.getContext('2d');ctx.fillStyle='#ede3c9';ctx.beginPath();ctx.arc(128,128,119,0,Math.PI*2);ctx.fill();
@@ -180,7 +201,7 @@ export function createWorld(scene) {
     mesh.position.set(x,y,z);mesh.rotation.y=rotation;world.add(mesh);
   }
   clockFace(0,14,-52.94,0);clockFace(5.06,14,-58,Math.PI/2);clockFace(-5.06,14,-58,-Math.PI/2);
-  sign('MERIDIAN  SQUARE',0,4.2,-52.94,8,1);
+  sign('GALE  SQUARE',0,4.2,-52.94,8,1);
   box(0,1.5,-52.91,2.8,3,0.14,'dark');
   box(0,4.95,-52.8,3.8,0.35,0.8,'sand');
 
@@ -217,7 +238,49 @@ export function createWorld(scene) {
     for(let i=0;i<3;i++)box(x-w*0.28+i*w*0.28,1.13,z,w*0.3,0.5,d*0.7,'leaf');
   }
   planter(-12,-21,3,3);planter(12,-21,3,3);planter(-12,1,3,3);planter(12,1,3,3);
-  for(const x of [-12,12])for(const z of [-21,1])tree(x,z,0.8);
+  const flowerShape = new THREE.IcosahedronGeometry(1,0);
+  function cherry(x,z,scale) {
+    cylinder(x,1.8*scale,z,.16*scale,.26*scale,3.6*scale,'trunk',7,true);
+    for(const side of [-1,1]){
+      const limb=cylinder(x+side*.74*scale,3.07*scale,z,.11*scale,.17*scale,2.14*scale,'trunk',6);
+      limb.rotation.z=-side*.83;
+    }
+    for(const [dx,dy,dz,r] of [[-1.7,4,.23,1.7],[1.53,3.81,-.31,1.83],[0,4.94,-.3,2.34],[.28,4.28,.91,1.53]]) {
+      for(const top of [false,true]){
+        const cluster=new THREE.Mesh(flowerShape,top ? mats.petal : mats.blossom);
+        cluster.position.set(x+dx*scale,(dy+(top ? .58 : 0))*scale,z+dz*scale);
+        const size=r*scale*(top ? .92 : 1);
+        cluster.scale.set(size,size*(top ? .55 : .73),size*.9);
+        cluster.rotation.y=dx+(top ? .35 : 0);
+        cluster.castShadow=true;
+        world.add(cluster);
+      }
+    }
+  }
+  for(const x of [-12,12])for(const z of [-21,1])cherry(x,z,1);
+
+  // Paired cloth standards and hanging paper lanterns frame the practice lanes.
+  for(const side of [-1,1]) for(const z of [-18,-2.3]) {
+    const x=side*7.7;
+    cylinder(x,2.46,z,.058,.085,4.92,'cedar',8,true);
+    cylinder(x,.32,z,.22,.32,.64,'tile',8,true);
+    box(x,4.65,z,2.16,.105,.1,'cedar');
+    const flag=x-side*.5;
+    box(flag,3.48,z,.79,2.33,.05,'tile');
+    for(const y of [2.47,4.46])box(flag,y,z,.8,.065,.06,'gold');
+    box(flag,2.67,z,.8,.135,.06,'silk');
+    for(const face of [-1,1]){
+      const mark=new THREE.Mesh(new THREE.OctahedronGeometry(.31),mats.silk);
+      mark.position.set(flag,3.55,z+face*.03);mark.scale.set(1,1.82,.15);world.add(mark);
+      const center=new THREE.Mesh(new THREE.OctahedronGeometry(.146),mats.gold);
+      center.position.set(flag,3.55,z+face*.077);center.scale.set(1,1.58,.16);world.add(center);
+    }
+    const hook=x+side*.62;
+    cylinder(hook,4.37,z,.025,.025,.55,'tile',6);
+    cylinder(hook,3.81,z,.31,.31,.63,'lantern',10);
+    for(const y of [3.49,4.13])cylinder(hook,y,z,.23,.23,.1,'tile',10);
+    cylinder(hook,3.31,z,.035,.06,.28,'gold',6);
+  }
   planter(46,2,4,2);planter(50,23,4,2);planter(-47,23,4,2);
   function bench(x,z,rotation=0) {
     const c=Math.cos(rotation),s=Math.sin(rotation);
@@ -311,10 +374,12 @@ export function createWorld(scene) {
     for(let i=0;i<items.length;i++) {
       const p=items[i];transform.position.set(p.x,p.y,p.z);transform.rotation.set(0,p.rotation,0);transform.scale.set(p.w,p.h,p.d);transform.updateMatrix();mesh.setMatrixAt(i,transform.matrix);
     }
-    mesh.castShadow=true;mesh.receiveShadow=true;mesh.instanceMatrix.needsUpdate=true;
+    // Coplanar road and paving slabs receive building shadows without shadowing each other.
+    mesh.castShadow=material!==mats.asphalt && material!==mats.ground && material!==mats.paving;
+    mesh.receiveShadow=true;mesh.instanceMatrix.needsUpdate=true;
     mesh.computeBoundingSphere();world.add(mesh);
   }
-  return {colliders,spawn:{x:0,y:0,z:18},update(time) {
+  return {colliders,spawn:{x:0,y:0,z:10.5},update(time) {
     waterMat.opacity=0.64+Math.sin(time*2.1)*0.07;
   }};
 }

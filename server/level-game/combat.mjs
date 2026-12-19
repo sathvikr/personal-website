@@ -1,30 +1,58 @@
 // Combat rules have no renderer or browser dependency. Time is measured in seconds.
 export const COMBOS = Object.freeze([
-  { id: 'basic-punch', name: 'Basic Punch', description: 'A single straight punch.', kind: 'punch', steps: 1, requiredHits: 0 },
-  { id: 'double-strike', name: 'Double Strike', description: 'Chain a left jab into a right cross.', kind: 'punch', steps: 2, requiredHits: 8 },
-  { id: 'rising-strike', name: 'Rising Strike', description: 'Chain a jab and cross into a rising kick.', kind: 'punch', steps: 3, requiredHits: 20, requires: 'double-strike' },
-  { id: 'dragon-rush', name: 'Dragon Rush', description: 'Chain a jab, cross, and rising kick into a roundhouse.', kind: 'punch', steps: 4, requiredHits: 45, requires: 'rising-strike' },
-  { id: 'pole-flurry', name: 'Pole Flurry', description: 'Chain three Power Pole strikes into a spinning finish.', kind: 'pole', steps: 3, requiredHits: 12 },
+  { id: 'basic-punch', name: 'Spark Jab', description: 'Snap a quick left jab from guard.', kind: 'punch', steps: 1, requiredHits: 0 },
+  { id: 'double-strike', name: 'Thunderclap', description: 'Follow the jab with a right cross.', kind: 'punch', steps: 2, requiredHits: 8 },
+  { id: 'rising-strike', name: 'Rising Gale', description: 'Drive a rising kick through the opening after the jab and cross.', kind: 'punch', steps: 3, requiredHits: 20, requires: 'double-strike' },
+  { id: 'storm-rush', name: 'Storm Rush', description: 'Jab, cross, then chain a front kick into a roundhouse.', kind: 'punch', steps: 4, requiredHits: 45, requires: 'rising-strike' },
+  { id: 'kunai-flurry', name: 'Kunai Flurry', description: 'Cut diagonally, reverse the blade, then finish with a thrust.', kind: 'kunai', steps: 3, requiredHits: 12 },
 ].map(Object.freeze));
 
 const combosById = new Map(COMBOS.map(combo => [combo.id, combo]));
-const basicPole = { id: 'basic-pole', name: 'Power Pole', kind: 'pole', steps: 1 };
+const basicKunai = { id: 'basic-kunai', name: 'Kunai Cut', kind: 'kunai', steps: 1 };
 // Windup, contact and follow-through are all inside these authored clip lengths.
-const attackDurations = { punch: [.24, .26, .34, .40], pole: [.32, .34, .44] };
-const attackMoves = { punch: ['jab', 'cross', 'front-kick', 'roundhouse'], pole: ['pole-sweep', 'pole-thrust', 'pole-spin'] };
+const attacks = {
+  punch: [
+    { move: 'jab', duration: .24, reach: .60, strikeHeight: .85, damage: 10 },
+    { move: 'cross', duration: .26, reach: .62, strikeHeight: .85, damage: 14 },
+    { move: 'front-kick', duration: .34, reach: .73, strikeHeight: .72, damage: 18 },
+    { move: 'roundhouse', duration: .40, reach: .80, strikeHeight: .72, damage: 22 },
+  ],
+  kunai: [
+    { move: 'cut', duration: .24, reach: .82, strikeHeight: .80, damage: 14 },
+    { move: 'reverse-cut', duration: .25, reach: .80, strikeHeight: .82, damage: 18 },
+    { move: 'thrust', duration: .32, reach: .91, strikeHeight: .85, damage: 22 },
+  ],
+};
 const recoveryTime = attack => attack.combo.steps > 1 && attack.stage === attack.combo.steps ? .055 : .025;
 const count = value => Number.isFinite(value) ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value))) : 0;
-const practiceFor = (progress, combo) => combo.kind === 'pole' ? count(progress.poleHits) : count(progress.hits);
+const practiceFor = (progress, combo) => combo.kind === 'kunai' ? count(progress.weaponHits) : count(progress.hits);
+
+// Keep the existing browser storage key. Legacy saves go through the same
+// threshold, prerequisite, and selection checks as a current save.
+function migrateSave(saved) {
+  if (saved?.version === 2) return saved;
+  if (saved?.version !== 1) return {};
+  const rename = id => id === 'dragon-rush' ? 'storm-rush' : id === 'pole-flurry' ? 'kunai-flurry' : id;
+  return {
+    hits: saved.hits,
+    weaponHits: saved.poleHits,
+    unlocked: Array.isArray(saved.unlocked) ? saved.unlocked.map(rename) : [],
+    selectedCombo: rename(saved.selectedCombo),
+    selectedWeaponCombo: rename(saved.selectedPoleCombo),
+    selectedGadgetId: saved.selectedGadgetId === 'power-pole' ? 'kunai' : saved.selectedGadgetId,
+  };
+}
 
 export function createProgress(saved) {
-  const source = saved && typeof saved === 'object' && saved.version === 1 ? saved : {};
+  const source = migrateSave(saved);
   const progress = {
-    version: 1,
+    version: 2,
     hits: count(source.hits),
-    poleHits: Math.min(count(source.poleHits), count(source.hits)),
+    weaponHits: Math.min(count(source.weaponHits), count(source.hits)),
     unlocked: ['basic-punch'],
     selectedCombo: 'basic-punch',
-    selectedPoleCombo: null,
+    selectedWeaponCombo: null,
+    selectedGadgetId: typeof source.selectedGadgetId === 'string' ? source.selectedGadgetId : null,
   };
   const savedUnlocks = new Set(Array.isArray(source.unlocked) ? source.unlocked : []);
   for (const combo of COMBOS) {
@@ -33,8 +61,8 @@ export function createProgress(saved) {
       progress.unlocked.push(combo.id);
     }
   }
-  selectCombo(progress, source.selectedCombo);
-  selectCombo(progress, source.selectedPoleCombo);
+  if (combosById.get(source.selectedCombo)?.kind === 'punch') selectCombo(progress, source.selectedCombo);
+  if (combosById.get(source.selectedWeaponCombo)?.kind === 'kunai') selectCombo(progress, source.selectedWeaponCombo);
   return progress;
 }
 
@@ -61,14 +89,14 @@ export function learnCombo(progress, id) {
 export function selectCombo(progress, id) {
   const combo = combosById.get(id);
   if (!combo || !progress.unlocked.includes(id)) return false;
-  progress[combo.kind === 'pole' ? 'selectedPoleCombo' : 'selectedCombo'] = id;
+  progress[combo.kind === 'kunai' ? 'selectedWeaponCombo' : 'selectedCombo'] = id;
   return true;
 }
 
 export function registerHit(progress, kind) {
-  if (kind !== 'punch' && kind !== 'pole') return false;
+  if (kind !== 'punch' && kind !== 'kunai') return false;
   progress.hits = count(count(progress.hits) + 1);
-  if (kind === 'pole') progress.poleHits = count(count(progress.poleHits) + 1);
+  if (kind === 'kunai') progress.weaponHits = count(count(progress.weaponHits) + 1);
   return true;
 }
 
@@ -79,7 +107,7 @@ export function createCombat({ gadgets = [], progress = createProgress() } = {})
       inventory.set(gadget.id, { ...gadget });
     }
   }
-  let selectedGadgetId = inventory.keys().next().value ?? null;
+  if (!inventory.has(progress.selectedGadgetId)) progress.selectedGadgetId = inventory.keys().next().value ?? null;
   let equippedId = null;
   let active = null;
   const queuedClicks = [];
@@ -90,24 +118,19 @@ export function createCombat({ gadgets = [], progress = createProgress() } = {})
   const pendingStrikes = [];
 
   function selectedCombo() {
-    const kind = equippedId ? 'pole' : 'punch';
-    const id = kind === 'pole' ? progress.selectedPoleCombo : progress.selectedCombo;
+    const kind = equippedId ? 'kunai' : 'punch';
+    const id = equippedId ? progress.selectedWeaponCombo : progress.selectedCombo;
     const selected = combosById.get(id);
     return selected?.kind === kind && progress.unlocked.includes(id)
       ? selected
-      : kind === 'pole' ? basicPole : combosById.get('basic-punch');
+      : equippedId ? basicKunai : combosById.get('basic-punch');
   }
 
   function start(combo, stage, startedAt, chained = false) {
-    const kick = combo.kind === 'punch' && stage >= 3;
     active = {
       id: nextId++, kind: combo.kind, stage, comboId: combo.id,
       label: combo.steps > 1 ? `${combo.name} · ${stage}/${combo.steps}` : combo.name,
-      move: attackMoves[combo.kind][stage - 1], chained,
-      reach: kick ? (stage === 3 ? .73 : .80) : (combo.kind === 'pole' ? 1.0 : .60) + (stage - 1) * .02,
-      strikeHeight: kick ? .72 : .85,
-      damage: (combo.kind === 'pole' ? 14 : 10) + (stage - 1) * 4,
-      startedAt, duration: attackDurations[combo.kind][stage - 1],
+      ...attacks[combo.kind][stage - 1], chained, startedAt,
       combo, struck: false,
     };
   }
@@ -154,17 +177,17 @@ export function createCombat({ gadgets = [], progress = createProgress() } = {})
   return {
     get attack() { return snapshot(); },
     get equipped() { return inventory.get(equippedId) ?? null; },
-    get selectedGadgetId() { return selectedGadgetId; },
+    get selectedGadgetId() { return progress.selectedGadgetId; },
     selectGadget(id) {
       if (active || !inventory.has(id)) return false;
-      selectedGadgetId = id;
+      progress.selectedGadgetId = id;
       if (equippedId) equippedId = id;
       chain = null;
       return true;
     },
     toggleGadget() {
-      if (active || !selectedGadgetId) return false;
-      equippedId = equippedId ? null : selectedGadgetId;
+      if (active || !inventory.has(progress.selectedGadgetId)) return false;
+      equippedId = equippedId ? null : progress.selectedGadgetId;
       chain = null;
       return true;
     },

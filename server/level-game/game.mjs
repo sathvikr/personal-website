@@ -54,13 +54,12 @@ try {
   try { saved = JSON.parse(localStorage.getItem(saveKey)); } catch { storageAvailable = false; }
   const progress = createProgress(saved);
   const combat = createCombat({ gadgets: avatar.gadgets, progress });
-  if (typeof saved?.selectedGadgetId === 'string') combat.selectGadget(saved.selectedGadgetId);
   const boxes = world.colliders.filter(box => box.maxY > .4).map(box => new THREE.Box3(
     new THREE.Vector3(box.minX, box.minY, box.minZ), new THREE.Vector3(box.maxX, box.maxY, box.maxZ),
   ));
   const keys = new Set();
   const joystick = { x: 0, y: 0 };
-  let yaw = 0, pitch = .27, distance = 4.2, firstPerson = false;
+  let yaw = 0, pitch = .21, distance = 3.45, firstPerson = false;
   let dragging = false, pointerTravel = 0, lastPointerX = 0, lastPointerY = 0, touchJump = false;
   let menuOpen = false;
   let avatarYaw = 0, lastFrame = performance.now(), elapsed = 0;
@@ -75,7 +74,7 @@ try {
   let ui;
   const saveProgress = () => {
     try {
-      localStorage.setItem(saveKey, JSON.stringify({ ...progress, selectedGadgetId: combat.selectedGadgetId }));
+      localStorage.setItem(saveKey, JSON.stringify(progress));
       storageAvailable = true;
     } catch { storageAvailable = false; }
     ui?.setStorageAvailable(storageAvailable);
@@ -91,7 +90,7 @@ try {
     onMenuChange: open => { menuOpen = open; clearInput(); lastFrame = performance.now(); if (!open) fallbackHint(); },
   });
   ui.setStorageAvailable(storageAvailable);
-  ui.notify('Practice targets are beside the fountain. Land hits to learn scrolls.', 7);
+  ui.notify('Hit the targets by the fountain to unlock scrolls.', 6);
   const toggleGadget = () => {
     if (menuOpen) return;
     if (!combat.toggleGadget()) { ui.notify('Finish the current strike before switching gadgets.', 1.5); return; }

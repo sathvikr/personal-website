@@ -3,6 +3,9 @@ import { createWorld } from './world.mjs';
 import { createAvatar } from './avatar.mjs';
 import { createPlayer, stepPlayer } from './physics.mjs';
 import { orbitPosition } from './camera.mjs';
+import { COMBOS, createCombat, createProgress, getComboStatus, registerHit } from './combat.mjs';
+import { createCombatWorld } from './combat-world.mjs';
+import { createGameUI } from './game-ui.mjs';
 
 const canvas = document.querySelector('#world');
 const loading = document.querySelector('#loading');
@@ -34,22 +37,66 @@ try {
   scene.add(sun);
 
   const world = createWorld(scene);
+  const combatWorld = createCombatWorld(scene, { colliders: world.colliders });
+  world.colliders.push(...combatWorld.colliders);
   const avatar = createAvatar();
   scene.add(avatar.group);
-  const player = createPlayer(world.spawn);
+  camera.add(avatar.firstPersonGroup);
+  avatar.firstPersonGroup.visible = false;
+  scene.add(camera);
+  const player = createPlayer({ ...world.spawn, height: avatar.height, radius: .25 });
+  const saveKey = 'level-combat-progress-v1';
+  let saved = null, storageAvailable = true;
+  try { saved = JSON.parse(localStorage.getItem(saveKey)); } catch { storageAvailable = false; }
+  const progress = createProgress(saved);
+  const combat = createCombat({ gadgets: avatar.gadgets, progress });
+  if (typeof saved?.selectedGadgetId === 'string') combat.selectGadget(saved.selectedGadgetId);
   const boxes = world.colliders.filter(box => box.maxY > .4).map(box => new THREE.Box3(
     new THREE.Vector3(box.minX, box.minY, box.minZ), new THREE.Vector3(box.maxX, box.maxY, box.maxZ),
   ));
   const keys = new Set();
   const joystick = { x: 0, y: 0 };
-  let yaw = 0, pitch = .27, distance = 5.8, firstPerson = false;
-  let dragging = false, lastPointerX = 0, lastPointerY = 0, touchJump = false;
+  let yaw = 0, pitch = .27, distance = 4.2, firstPerson = false;
+  let dragging = false, pointerTravel = 0, lastPointerX = 0, lastPointerY = 0, touchJump = false;
+  let menuOpen = false;
   let avatarYaw = 0, lastFrame = performance.now(), elapsed = 0;
   const target = new THREE.Vector3();
   const desired = new THREE.Vector3();
   const direction = new THREE.Vector3();
   const hit = new THREE.Vector3();
   const ray = new THREE.Ray();
+  const fallbackHint = () => { hint.textContent = isTouch ? 'Drag to look · Attack to strike' : 'Click to attack · drag to look'; };
+  const syncEquipment = () => { avatar.setGadget(combat.equipped?.id || null); };
+  let ui;
+  const saveProgress = () => {
+    try {
+      localStorage.setItem(saveKey, JSON.stringify({ ...progress, selectedGadgetId: combat.selectedGadgetId }));
+      storageAvailable = true;
+    } catch { storageAvailable = false; }
+    ui?.setStorageAvailable(storageAvailable);
+  };
+  const clearInput = () => {
+    keys.clear(); joystick.x = joystick.y = 0; touchJump = false; dragging = false; pointerTravel = 0;
+    document.querySelector('#stick').style.transform = '';
+    combat.cancel();
+  };
+  ui = createGameUI({
+    progress, combat, gadgets: avatar.gadgets,
+    onChange: () => { syncEquipment(); saveProgress(); },
+    onMenuChange: open => { menuOpen = open; clearInput(); lastFrame = performance.now(); if (!open) fallbackHint(); },
+  });
+  ui.setStorageAvailable(storageAvailable);
+  ui.notify('Practice targets are beside the fountain. Land hits to learn scrolls.', 7);
+  const toggleGadget = () => {
+    if (menuOpen) return;
+    if (!combat.toggleGadget()) { ui.notify('Finish the current strike before switching gadgets.', 1.5); return; }
+    syncEquipment(); ui.refreshEquipment(); saveProgress();
+    ui.notify(combat.equipped ? `${combat.equipped.name} equipped` : 'Unarmed', 1.5);
+  };
+  const attack = () => {
+    if (menuOpen || document.hidden) return;
+    if (combat.click(elapsed)) avatarYaw = yaw;
+  };
 
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -60,6 +107,7 @@ try {
   resize();
 
   const toggleView = () => {
+    if (menuOpen) return;
     firstPerson = !firstPerson;
     document.body.classList.toggle('first-person', firstPerson);
     viewButton.textContent = firstPerson ? 'Third person' : 'First person';
@@ -67,53 +115,63 @@ try {
     canvas.focus({ preventScroll: true });
   };
   viewButton.addEventListener('click', toggleView);
-  const controlledKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyV']);
+  const controlledKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyV', 'KeyF', 'KeyC']);
   addEventListener('keydown', event => {
+    if (event.code === 'KeyC' && !event.repeat && !['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)) {
+      event.preventDefault(); ui.isOpen ? ui.close() : ui.open(); return;
+    }
+    if (menuOpen) return;
     if (event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'BUTTON'].includes(event.target.tagName)) return;
     if (!controlledKeys.has(event.code)) return;
     event.preventDefault();
     keys.add(event.code);
     if (event.code === 'KeyV' && !event.repeat) toggleView();
+    if (event.code === 'KeyF' && !event.repeat) toggleGadget();
   });
   addEventListener('keyup', event => keys.delete(event.code));
-  const clearInput = () => { keys.clear(); joystick.x = joystick.y = 0; touchJump = false; dragging = false; document.querySelector('#stick').style.transform = ''; };
   addEventListener('blur', clearInput);
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput(); lastFrame = performance.now(); });
 
   const look = (x, y) => {
+    if (menuOpen) return;
     yaw -= x * .0025;
     pitch = THREE.MathUtils.clamp(pitch + y * .0025, -.35, 1.05);
   };
   document.addEventListener('mousemove', event => { if (document.pointerLockElement === canvas) look(event.movementX, event.movementY); });
   canvas.addEventListener('pointerdown', event => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || menuOpen) return;
     canvas.focus({ preventScroll: true });
     dragging = true;
+    pointerTravel = 0;
     lastPointerX = event.clientX; lastPointerY = event.clientY;
-    canvas.setPointerCapture(event.pointerId);
+    if (!document.pointerLockElement) canvas.setPointerCapture(event.pointerId);
     if (event.pointerType === 'mouse' && !document.pointerLockElement && canvas.requestPointerLock) {
       try {
         const result = canvas.requestPointerLock();
-        result?.catch(() => { hint.textContent = 'Drag to look around'; });
-      } catch { hint.textContent = 'Drag to look around'; }
+        result?.catch(fallbackHint);
+      } catch { fallbackHint(); }
     }
   });
   canvas.addEventListener('pointermove', event => {
     if (!dragging || document.pointerLockElement === canvas) return;
+    pointerTravel += Math.hypot(event.clientX - lastPointerX, event.clientY - lastPointerY);
     look(event.clientX - lastPointerX, event.clientY - lastPointerY);
     lastPointerX = event.clientX; lastPointerY = event.clientY;
   });
-  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('pointerup', event => {
+    if (event.pointerType === 'mouse' && event.button === 0 && pointerTravel < 6) attack();
+    dragging = false;
+  });
   canvas.addEventListener('pointercancel', () => { dragging = false; });
   document.addEventListener('pointerlockchange', () => {
     dragging = false;
-    hint.textContent = document.pointerLockElement === canvas ? '' : (isTouch ? 'Drag the screen to look around' : 'Click to look around');
-    if (!document.pointerLockElement) keys.clear();
+    if (document.pointerLockElement === canvas) hint.textContent = '';
+    else { fallbackHint(); clearInput(); }
   });
-  document.addEventListener('pointerlockerror', () => { hint.textContent = 'Drag to look around'; });
+  document.addEventListener('pointerlockerror', fallbackHint);
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
-    distance = THREE.MathUtils.clamp(distance + event.deltaY * .005, 3.2, 10);
+    distance = THREE.MathUtils.clamp(distance + event.deltaY * .005, 2.4, 10);
   }, { passive: false });
   canvas.addEventListener('contextmenu', event => event.preventDefault());
 
@@ -135,6 +193,8 @@ try {
   pad.addEventListener('pointerup', releaseStick);
   pad.addEventListener('pointercancel', releaseStick);
   const jumpButton = document.querySelector('#touch-jump');
+  document.querySelector('#touch-attack').addEventListener('pointerdown', event => { event.preventDefault(); attack(); });
+  document.querySelector('#touch-gadget').addEventListener('pointerdown', event => { event.preventDefault(); toggleGadget(); });
   jumpButton.addEventListener('pointerdown', event => { event.preventDefault(); touchJump = true; jumpButton.setPointerCapture(event.pointerId); });
   jumpButton.addEventListener('pointerup', () => { touchJump = false; });
   jumpButton.addEventListener('pointercancel', () => { touchJump = false; });
@@ -154,7 +214,8 @@ try {
 
   const render = now => {
     const dt = Math.min((now - lastFrame) / 1000, .05);
-    lastFrame = now; elapsed += dt;
+    lastFrame = now;
+    if (!menuOpen) elapsed += dt;
     if (keys.has('ArrowLeft')) yaw += dt * 1.8;
     if (keys.has('ArrowRight')) yaw -= dt * 1.8;
     const forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) - joystick.y;
@@ -166,19 +227,33 @@ try {
       jump: keys.has('Space') || touchJump,
       sprint: sprinting,
     };
-    stepPlayer(player, input, world.colliders, dt);
+    if (!menuOpen) stepPlayer(player, input, world.colliders, dt);
+    const frame = combat.tick(elapsed);
     avatar.group.position.set(player.x, player.y, player.z);
-    if (Math.hypot(input.x, input.z) > .05) {
+    if (frame.attack || frame.strikes.length) avatarYaw = yaw;
+    else if (Math.hypot(input.x, input.z) > .05) {
       const facing = Math.atan2(-input.x, -input.z);
       const delta = Math.atan2(Math.sin(facing - avatarYaw), Math.cos(facing - avatarYaw));
       avatarYaw += delta * (1 - Math.exp(-14 * dt));
     }
     avatar.group.rotation.y = avatarYaw;
-    avatar.update({ time: elapsed, speed: player.speed, grounded: player.grounded, sprinting, verticalVelocity: player.vy });
+    for (const strike of frame.strikes) {
+      const landed = combatWorld.strike({ ...strike, x: player.x, y: player.y, z: player.z, yaw: avatarYaw, strikeHeight: avatar.eyeHeight * .85 });
+      if (!landed) continue;
+      const previouslyReady = new Set(COMBOS.filter(combo => getComboStatus(progress, combo.id).available).map(combo => combo.id));
+      registerHit(progress, strike.kind);
+      saveProgress(); ui.refresh();
+      const ready = COMBOS.find(combo => !previouslyReady.has(combo.id) && getComboStatus(progress, combo.id).available);
+      ui.notify(ready ? `${ready.name} is ready to learn — open Scrolls` : `Hit · ${progress.hits} landed`, ready ? 5 : 1.5);
+    }
+    avatar.update({ time: elapsed, speed: menuOpen ? 0 : player.speed, grounded: player.grounded, sprinting, verticalVelocity: player.vy, attack: frame.attack });
+    ui.update(frame.attack);
+    combatWorld.update(elapsed, menuOpen ? 0 : dt);
     world.update?.(elapsed, dt);
-    target.set(player.x, player.y + 1.30, player.z);
+    target.set(player.x, player.y + avatar.focusHeight, player.z);
+    avatar.firstPersonGroup.visible = firstPerson;
     if (firstPerson) {
-      camera.position.set(player.x, player.y + 1.59, player.z);
+      camera.position.set(player.x, player.y + avatar.eyeHeight, player.z);
       desired.set(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).add(camera.position);
       camera.lookAt(desired);
       avatar.group.visible = false;
@@ -195,7 +270,7 @@ try {
     requestAnimationFrame(render);
   };
   camera.position.set(player.x, player.y + 3.2, player.z + distance);
-  hint.textContent = isTouch ? 'Drag the screen to look around' : 'Click to look around';
+  fallbackHint();
   loading.hidden = true;
   canvas.focus({ preventScroll: true });
   requestAnimationFrame(render);

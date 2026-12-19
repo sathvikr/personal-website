@@ -16,33 +16,69 @@
     button:hover, button:focus-visible { background: #17252fcb; outline-color: #fff; }
     form { margin: 0; }
     #hint { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 6px 13px; color: #fff; text-shadow: 0 1px 5px #0009; pointer-events: none; }
-    #controls { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: #17252f80; padding: 8px 15px; border: 1px solid #ffffff22; border-radius: 4px; backdrop-filter: blur(8px); user-select: none; pointer-events: none; }
+    #controls { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); text-align: center; background: #17252f80; padding: 8px 15px; border: 1px solid #ffffff22; border-radius: 4px; backdrop-filter: blur(8px); user-select: none; pointer-events: none; }
     #controls b { color: #fff; font-weight: 650; } #controls span { color: #e7ecef; margin-right: 12px; } #controls span:last-child { margin: 0; }
     #reticle { position: fixed; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: white; box-shadow: 0 0 2px #000; display: none; pointer-events: none; }
     body.first-person #reticle { display: block; }
-    #joystick, #touch-jump { display: none; }
+    #combat-hud { position: fixed; top: 18px; left: 18px; display: grid; gap: 2px; padding: 10px 13px; max-width: 260px; background: #17252f88; border: 1px solid #ffffff35; border-radius: 4px; backdrop-filter: blur(8px); pointer-events: none; }
+    #equipment-name { font-size: 15px; } #gadget-hint, #combo-name { color: #e5e4d9; font-size: 11px; }
+    #attack-chain { position: fixed; top: 58%; left: 50%; transform: translateX(-50%); font-weight: 700; color: #fff2cb; text-shadow: 0 2px 8px #000; pointer-events: none; }
+    #combat-message { position: fixed; bottom: 78px; left: 50%; transform: translateX(-50%); width: min(90%, 550px); text-align: center; color: #fff5d9; text-shadow: 0 1px 6px #000; pointer-events: none; }
+    #scrolls-dialog { width: min(740px, calc(100% - 24px)); max-height: 84vh; color: #293b40; background: #f1eadb; border: 1px solid #baaa87; border-radius: 10px; padding: 22px; box-shadow: 0 18px 90px #0007; }
+    #scrolls-dialog::backdrop { background: #13222ba6; backdrop-filter: blur(4px); }
+    .scroll-toolbar, .scroll-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .scroll-toolbar h2 { margin: 0; font: 26px Georgia, serif; } #close-scrolls { background: #34454c; }
+    .scroll-intro { margin: 10px 0; color: #526166; } #scroll-progress { font-weight: 650; }
+    #scroll-list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+    .scroll-card { background: #fffaf0; border: 1px solid #cfc4ad; border-left: 4px solid #a59a84; border-radius: 5px; padding: 14px; }
+    .scroll-card.learned { border-left-color: #3d7881; } .scroll-card h3 { margin: 0; font-size: 14px; }
+    .scroll-card p { margin: 8px 0; font-size: 12px; } .scroll-input { color: #48707a; font-weight: 600; }
+    .scroll-state { font-size: 10px; white-space: nowrap; color: #6a675e; } .scroll-requirement { color: #746e61; }
+    .scroll-card button { background: #3b626d; width: 100%; margin-top: 5px; } .scroll-card button:disabled { background: #ded8cb; color: #777267; cursor: default; }
+    .gadget-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #cec4af; }
+    #gadget-select { font: inherit; color: #263c43; background: #fffaf0; padding: 6px 10px; border: 1px solid #b8af9d; border-radius: 4px; max-width: 55%; }
+    #save-status { color: #756f63; font-size: 11px; margin-bottom: 0; }
+    #joystick, #touch-jump, #touch-attack, #touch-gadget { display: none; }
     @media (pointer: coarse) {
       #controls { display: none; }
-      #hint { top: 66px; font-size: 12px; }
+      #hint { top: 64px; font-size: 12px; width: 95%; text-align: center; }
+      #combat-hud { top: 105px; left: 12px; font-size: 11px; padding: 7px 10px; }
+      #combat-message { bottom: 180px; font-size: 12px; }
       #joystick { display: block; position: fixed; bottom: 30px; left: 25px; width: 120px; height: 120px; border-radius: 50%; border: 1px solid #ffffff80; background: #17252f30; touch-action: none; }
       #stick { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: #ffffff88; border: 1px solid #fff; pointer-events: none; }
-      #touch-jump { display: block; position: fixed; bottom: 48px; right: 30px; width: 76px; height: 76px; border-radius: 50%; touch-action: none; }
+      #touch-jump, #touch-attack, #touch-gadget { display: block; position: fixed; width: 66px; height: 66px; border-radius: 50%; touch-action: none; padding: 4px; font-size: 12px; }
+      #touch-jump { bottom: 28px; right: 22px; } #touch-attack { bottom: 104px; right: 22px; background: #805336aa; } #touch-gadget { bottom: 64px; right: 98px; }
     }
     @media (max-width: 700px) and (pointer: fine) { #controls { font-size: 11px; padding: 6px 8px; } #controls span { margin-right: 6px; } #hint { top: 64px; } }
+    @media (max-width: 520px) { #scroll-list { grid-template-columns: 1fr; } #scrolls-dialog { padding: 16px; } #actions { top: 12px; right: 12px; } #actions button { font-size: 12px; padding: 6px 9px; } #combat-hud { top: 105px; left: 12px; padding: 7px 10px; } #hint { top: 55px; width: 95%; text-align: center; font-size: 12px; } }
   </style>
 </head>
 <body>
-  <canvas id="world" tabindex="0" aria-label="City game. Use W A S D to walk, mouse to look, space to jump, shift to sprint, and V to switch camera."></canvas>
+  <canvas id="world" tabindex="0" aria-label="City game. W A S D to walk, mouse to look, click to attack, F to equip a gadget, C for scrolls, space to jump, shift to sprint, and V to switch camera."></canvas>
   <div id="loading" role="status">Loading…</div>
   <div id="actions">
+    <button id="scrolls" type="button" aria-haspopup="dialog">Scrolls</button>
     <button id="view" type="button" aria-label="Switch to first-person camera">First person</button>
     <form method="post" action="/level/logout"><button type="submit">Exit</button></form>
   </div>
-  <div id="hint" role="status">Click to look around</div>
+  <div id="combat-hud"><strong id="equipment-name">Unarmed</strong><span id="gadget-hint">F · equip Power Pole</span><span id="combo-name">Basic Punch</span></div>
+  <div id="hint" role="status">Click to punch · mouse to look</div>
+  <div id="attack-chain" aria-live="off"></div>
+  <div id="combat-message" role="status"></div>
   <div id="reticle" aria-hidden="true"></div>
-  <div id="controls"><span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Space</b> jump</span><span><b>Shift</b> sprint</span><span><b>V</b> view</span><span><b>Esc</b> cursor</span></div>
+  <div id="controls"><span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Click</b> attack / combo</span><span><b>F</b> gadget</span><span><b>C</b> scrolls</span><span><b>Space</b> jump</span><span><b>Shift</b> sprint</span><span><b>V</b> view</span><span><b>Esc</b> cursor</span></div>
   <div id="joystick" role="group" aria-label="Movement joystick"><span id="stick"></span></div>
   <button id="touch-jump" type="button">Jump</button>
+  <button id="touch-attack" type="button">Attack</button>
+  <button id="touch-gadget" type="button">Gadget</button>
+  <dialog id="scrolls-dialog" aria-labelledby="scrolls-title">
+    <div class="scroll-toolbar"><h2 id="scrolls-title">Scrolls</h2><button id="close-scrolls" type="button" aria-label="Close scrolls">Close</button></div>
+    <p class="scroll-intro">Land hits on the practice targets beside the fountain to learn new combos. Repeated clicks chain the combo you select.</p>
+    <p id="scroll-progress"></p>
+    <div id="scroll-list"></div>
+    <div class="gadget-row"><label for="gadget-select">Selected gadget</label><select id="gadget-select"></select><span>F to equip</span></div>
+    <p id="save-status">Progress saves in this browser.</p>
+  </dialog>
   <noscript>This game needs JavaScript enabled.</noscript>
   <script type="module" src="/level/assets/game.mjs"></script>
 </body>

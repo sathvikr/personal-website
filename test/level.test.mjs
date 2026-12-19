@@ -135,13 +135,15 @@ test('concurrent submissions cannot exceed the password attempt limit', async t 
 
 test('game scripts and rendering library require a valid session', async t => {
   const { base, login } = await openServer(t);
-  const script = '/level/assets/physics.mjs';
-  assert.equal((await fetch(base + script)).status, 401);
+  const scripts = ['physics.mjs', 'combat.mjs', 'combat-world.mjs', 'hit-detection.mjs', 'game-ui.mjs'];
+  for (const name of scripts) assert.equal((await fetch(base + '/level/assets/' + name)).status, 401, name);
   const cookie = (await login()).headers.get('set-cookie').split(';')[0];
-  const module = await fetch(base + script, { headers: { cookie } });
-  assert.equal(module.status, 200);
-  assert.match(module.headers.get('content-type'), /javascript/);
-  assert.match(module.headers.get('cache-control'), /no-store/);
+  for (const name of scripts) {
+    const module = await fetch(base + '/level/assets/' + name, { headers: { cookie } });
+    assert.equal(module.status, 200, name);
+    assert.match(module.headers.get('content-type'), /javascript/);
+    assert.match(module.headers.get('cache-control'), /no-store/);
+  }
   const library = await fetch(base + '/level/assets/three.module.js', { headers: { cookie } });
   assert.equal(library.status, 200);
   assert.equal((await fetch(base + '/level/assets/unknown.js', { headers: { cookie } })).status, 404);

@@ -1,13 +1,16 @@
-const radius = 0.36;
-const height = 1.8;
 const stepHeight = 0.26;
-const overlapsXZ = (p, b) => p.x + radius > b.minX && p.x - radius < b.maxX && p.z + radius > b.minZ && p.z - radius < b.maxZ;
+const overlapsXZ = (p, b) => p.x + p.radius > b.minX && p.x - p.radius < b.maxX && p.z + p.radius > b.minZ && p.z - p.radius < b.maxZ;
+const positiveDimension = (value, fallback) => Number.isFinite(value) && value > 0 ? value : fallback;
 
-export const createPlayer = ({ x = 0, y = 0, z = 18 } = {}) => ({ x, y, z, vy: 0, grounded: y === 0, speed: 0, jumpHeld: false });
+export const createPlayer = ({ x = 0, y = 0, z = 18, height = 1.8, radius = 0.36 } = {}) => ({
+  x, y, z, height: positiveDimension(height, 1.8), radius: positiveDimension(radius, 0.36),
+  vy: 0, grounded: y === 0, speed: 0, jumpHeld: false,
+});
 
 export const stepPlayer = (p, input, colliders, elapsed) => {
   const dt = Math.min(Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0, 0.05);
   if (!dt) return p;
+  const { height, radius } = p;
   const startX = p.x, startZ = p.z;
   let dx = input.x || 0, dz = input.z || 0;
   const length = Math.hypot(dx, dz);

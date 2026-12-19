@@ -5,7 +5,9 @@ export function createAvatar() {
   const group = new THREE.Group();
   group.name = 'Anime fighter';
   const body = new THREE.Group();
-  body.scale.set(0.94, 0.86, 0.94);
+  // Preserve the restored orange model's proportions at a child's world height.
+  const kidScale = 0.707;
+  body.scale.set(0.94 * kidScale, 0.86 * kidScale, 0.94 * kidScale);
   group.add(body);
 
   const material = (color, roughness = 0.86) => new THREE.MeshStandardMaterial({
@@ -24,6 +26,10 @@ export function createAvatar() {
   const dark = material(0x171e2b);
   const white = material(0xfff7e8);
   const sole = material(0xe6ba79);
+  const tailBrown = material(0x855132);
+  const poleRed = material(0xbd292b);
+  const poleHighlight = material(0xf05a43);
+  const strapBrown = material(0x805b3d);
 
   function mesh(geometry, mat, parent, x = 0, y = 0, z = 0) {
     const part = new THREE.Mesh(geometry, mat);
@@ -52,6 +58,15 @@ export function createAvatar() {
       depth: 0.014, bevelEnabled: false, steps: 1,
     });
     return mesh(geometry, mat, parent, 0, 0, z);
+  }
+  function rod(parent, mat, from, to, radius = 0.025) {
+    const start = new THREE.Vector3(...from);
+    const end = new THREE.Vector3(...to);
+    const direction = end.clone().sub(start);
+    const part = mesh(new THREE.CylinderGeometry(radius, radius, direction.length(), 7), mat, parent);
+    part.position.copy(start.add(end).multiplyScalar(0.5));
+    part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+    return part;
   }
 
   // Broad shoulders, a narrow waist, and folded fabric keep the silhouette readable.
@@ -139,7 +154,8 @@ export function createAvatar() {
     for (let finger = 0; finger < 3; finger += 1) {
       box(elbow, skinShade, [0.011, 0.045, 0.01], [(finger - 1) * 0.038, -0.305, -0.108]);
     }
-    arms.push({ arm, elbow, side });
+    const hand = pivot(elbow, 0, -0.292, -0.012);
+    arms.push({ arm, elbow, hand, side });
 
     const hip = pivot(body, side * 0.135, 0.86);
     box(hip, orange, [0.255, 0.33, 0.29], [side * 0.012, -0.165, 0]);
@@ -156,11 +172,70 @@ export function createAvatar() {
     legs.push({ hip, knee, side });
   }
 
+  const tail = pivot(body, 0, 0.91, 0.17);
+  tail.name = 'Monkey tail';
+  const tailPath = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.08, -0.06, 0.20),
+    new THREE.Vector3(0.27, -0.10, 0.38), new THREE.Vector3(0.47, -0.04, 0.40),
+    new THREE.Vector3(0.57, 0.12, 0.35), new THREE.Vector3(0.52, 0.28, 0.30),
+    new THREE.Vector3(0.42, 0.30, 0.28),
+  ]);
+  mesh(new THREE.TubeGeometry(tailPath, 22, 0.038, 6, false), tailBrown, tail);
+  mesh(new THREE.SphereGeometry(0.040, 7, 5), tailBrown, tail, 0.42, 0.30, 0.28);
+
+  const backMount = pivot(torso, 0, 0.30, 0.245);
+  backMount.rotation.z = -0.70;
+  rod(torso, strapBrown, [-0.23, 0.41, 0.205], [0.23, 0.03, 0.205], 0.024);
+  const pole = new THREE.Group();
+  pole.name = 'Power Pole';
+  mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.35, 8), poleRed, pole, 0, 0.18, 0);
+  mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.045, 8), poleHighlight, pole, 0, 0.81, 0);
+  mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.045, 8), poleHighlight, pole, 0, -0.45, 0);
+  mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.16, 8), dark, pole, 0, 0, 0);
+  const rightHand = arms.find(part => part.side === 1).hand;
+
+  // Optional camera child: all coordinates are in camera space (forward is -Z).
+  const firstPersonGroup = new THREE.Group();
+  firstPersonGroup.name = 'First person hands';
+  const firstPersonHands = [];
+  for (const side of [-1, 1]) {
+    const hand = pivot(firstPersonGroup, side * 0.20, -0.24, -0.43);
+    box(hand, skin, [0.105, 0.115, 0.18], [0, 0, -0.055]);
+    box(hand, blue, [0.115, 0.085, 0.11], [0, -0.025, 0.07]);
+    box(hand, skin, [0.09, 0.14, 0.12], [0, -0.10, 0.10], [-0.30, 0, 0]);
+    firstPersonHands.push({hand, side});
+  }
+  const firstPersonPole = pole.clone(true);
+  firstPersonPole.name = 'First person Power Pole';
+  firstPersonPole.scale.setScalar(0.62);
+  firstPersonHands[1].hand.add(firstPersonPole);
+  firstPersonPole.position.set(0, 0.02, -0.05);
+  firstPersonGroup.traverse(part => {
+    if (part.isMesh) {
+      part.castShadow = false;
+      part.receiveShadow = false;
+    }
+  });
+  const gadgets = [{id: 'power-pole', name: 'Power Pole', kind: 'pole'}];
+  let equipped = null;
+  function setGadget(id) {
+    equipped = id === 'power-pole' ? id : null;
+    (equipped ? rightHand : backMount).add(pole);
+    pole.position.set(0, 0, 0);
+    pole.rotation.set(0, 0, 0);
+    firstPersonPole.visible = Boolean(equipped);
+    return equipped;
+  }
+  setGadget(null);
+
   let previousTime;
   let phase = 0;
   let motion = 0;
   let airborne = 0;
-  function update({ time = 0, speed = 0, grounded = true, sprinting = false, verticalVelocity = 0 } = {}) {
+  function update({ time = 0, speed = 0, grounded = true, sprinting = false, verticalVelocity = 0, attack = null } = {}) {
+    time = Number.isFinite(time) ? time : (previousTime ?? 0);
+    speed = Number.isFinite(speed) ? Math.abs(speed) : 0;
+    verticalVelocity = Number.isFinite(verticalVelocity) ? verticalVelocity : 0;
     const dt = previousTime === undefined ? 1 / 60 : THREE.MathUtils.clamp(time - previousTime, 0, 0.05);
     previousTime = time;
     const blend = 1 - Math.exp(-dt * 12);
@@ -169,7 +244,8 @@ export function createAvatar() {
     phase += dt * (5.5 + Math.min(Math.abs(speed), 10) * 1.45);
     const stride = motion * (sprinting ? 0.88 : 0.63) * (1 - airborne);
     const breath = Math.sin(time * 2.5);
-    body.position.y = Math.abs(Math.cos(phase)) * motion * 0.032 * (1 - airborne) + breath * 0.005;
+    body.position.y = Math.abs(Math.cos(phase)) * motion * 0.023 * (1 - airborne);
+    torso.position.y = 0.97 + breath * 0.004;
     torso.rotation.x = -motion * (sprinting ? 0.13 : 0.065) - airborne * 0.04;
     torso.rotation.y = Math.sin(phase) * motion * 0.055 * (1 - airborne);
     torso.rotation.z = Math.cos(phase) * motion * 0.025 * (1 - airborne);
@@ -180,18 +256,96 @@ export function createAvatar() {
     for (const { hip, knee, side } of legs) {
       const cycle = phase + (side === 1 ? Math.PI : 0);
       hip.rotation.x = Math.sin(cycle) * stride + airborne * (side === -1 ? 0.32 : -0.22);
-      hip.rotation.z = -side * (0.025 + airborne * 0.045);
+      hip.rotation.z = -side * airborne * 0.045;
       knee.rotation.x = -Math.max(0, Math.cos(cycle)) * motion * (sprinting ? 1.05 : 0.70) * (1 - airborne)
         - airborne * (side === -1 ? 0.68 : 0.38);
     }
     for (const { arm, elbow, side } of arms) {
       const cycle = phase + (side === 1 ? Math.PI : 0);
       arm.rotation.x = -Math.sin(cycle) * stride * 0.85 - airborne * 0.35;
+      arm.rotation.y = 0;
       arm.rotation.z = side * (0.10 + breath * 0.009 + airborne * 0.16);
       elbow.rotation.x = -0.16 - motion * (sprinting ? 0.80 : 0.35)
         - airborne * (verticalVelocity > 0 ? 0.60 : 0.30);
     }
+    tail.rotation.y = Math.sin(time * 1.9) * 0.16 + Math.sin(phase) * motion * 0.10;
+    tail.rotation.x = Math.sin(time * 1.6 + 0.7) * 0.055 - airborne * 0.12;
+    tail.rotation.z = Math.sin(time * 1.5) * 0.04;
+    const right = arms[1];
+    if (equipped) {
+      right.arm.rotation.x = THREE.MathUtils.lerp(right.arm.rotation.x, 0.48, 0.88);
+      right.elbow.rotation.x = 0.65;
+      pole.rotation.set(-0.88, 0, -0.18);
+    } else {
+      pole.rotation.set(0, 0, 0);
+    }
+
+    const validAttack = attack && (attack.kind === 'punch' || attack.kind === 'pole');
+    const progress = validAttack && Number.isFinite(attack.progress)
+      ? THREE.MathUtils.clamp(attack.progress, 0, 1) : 0;
+    const stage = validAttack && Number.isFinite(attack.stage)
+      ? THREE.MathUtils.clamp(Math.round(attack.stage), 1, 4) : 1;
+    const weight = validAttack ? Math.pow(Math.sin(progress * Math.PI), 0.70) : 0;
+    const poleAttack = Boolean(equipped && validAttack && attack.kind === 'pole');
+    const activeSide = stage === 1 ? -1 : 1;
+    if (weight > 0) {
+      torso.rotation.y += (stage === 1 ? 0.30 : -0.32) * weight;
+      torso.rotation.x -= (stage === 4 ? 0.19 : 0.05) * weight;
+      for (const {arm, elbow, side} of arms) {
+        const active = side === activeSide || (poleAttack && stage >= 3);
+        let shoulder = active ? 1.55 : 0.42;
+        let bend = active ? 0.07 : 0.95;
+        let spread = side * (active ? 0.05 : 0.20);
+        let yaw = active ? -side * 0.20 : 0;
+        if (stage === 3 && active) {
+          shoulder = 0.75 + progress * 2.5;
+          bend = 0.75;
+          spread = side * 0.16;
+        }
+        if (stage === 4 && active) {
+          shoulder = poleAttack ? 2.5 - progress * 2 : 1.72;
+          bend = poleAttack ? 0.45 : 0.02;
+          spread = side * 0.02;
+        }
+        if (poleAttack && stage <= 2 && side === 1) {
+          shoulder = stage === 1 ? 1.15 : 1.6;
+          bend = stage === 1 ? 0.42 : 0.05;
+          yaw = (stage === 1 ? 1 : -1) * (progress - 0.5) * 2.4;
+          spread = -0.18;
+        }
+        arm.rotation.x = THREE.MathUtils.lerp(arm.rotation.x, shoulder, weight);
+        arm.rotation.y = THREE.MathUtils.lerp(arm.rotation.y, yaw, weight);
+        arm.rotation.z = THREE.MathUtils.lerp(arm.rotation.z, spread, weight);
+        elbow.rotation.x = THREE.MathUtils.lerp(elbow.rotation.x, bend, weight);
+      }
+      if (poleAttack) {
+        pole.rotation.x += (stage === 2 ? 1.4 : 0.5) * weight;
+        pole.rotation.z += stage === 3 ? Math.sin(progress * Math.PI * 4) * 2.8 * weight
+          : (stage === 1 ? 1.25 : -0.75) * weight;
+      }
+    }
+    for (const {hand, side} of firstPersonHands) {
+      const active = side === activeSide || (poleAttack && side === 1);
+      const punch = active ? weight : weight * 0.12;
+      const bob = Math.sin(phase + side) * motion * 0.012;
+      hand.position.set(side * 0.20 - side * punch * 0.11, -0.24 + bob, -0.43 - punch * 0.32);
+      hand.rotation.set(-0.12 - punch * 0.20, -side * punch * 0.18, side * punch * 0.15);
+      if (stage === 3 && active) {
+        hand.position.y += punch * 0.29;
+        hand.rotation.x -= punch * 0.8;
+      }
+      if (stage === 4 && active) hand.position.z -= punch * 0.12;
+    }
+    firstPersonPole.rotation.set(-0.18, 0, -0.20);
+    if (poleAttack) {
+      firstPersonPole.rotation.x += (stage === 2 ? -1.2 : 0.4) * weight;
+      firstPersonPole.rotation.z += stage === 3 ? Math.sin(progress * Math.PI * 4) * 2.4 * weight
+        : (stage === 1 ? 1 : -1) * weight;
+    }
   }
   update();
-  return { group, update };
+  return {
+    group, update, eyeHeight: 1.65 * body.scale.y, focusHeight: 1.18 * body.scale.y,
+    height: 1.30, gadgets, setGadget, firstPersonGroup,
+  };
 }

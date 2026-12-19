@@ -1,30 +1,29 @@
 import * as THREE from './three.module.js';
 
-/** Kid Goku: soles at Y=0, local forward -Z. Animation time is in seconds. */
+/** A small, fully modeled fighter. Local forward is -Z; the origin is at the soles. */
 export function createAvatar() {
   const group = new THREE.Group();
-  group.name = 'Kid Goku';
+  group.name = 'Anime fighter';
   const body = new THREE.Group();
+  body.scale.set(0.94, 0.86, 0.94);
   group.add(body);
 
-  const material = (color) => new THREE.MeshStandardMaterial({
-    color, roughness: 0.9, metalness: 0, flatShading: true,
+  const material = (color, roughness = 0.86) => new THREE.MeshStandardMaterial({
+    color, roughness, metalness: 0, flatShading: true,
   });
-  const blue = material(0x17376c);
-  const blueLight = material(0x2c5993);
-  const blueDark = material(0x10223d);
-  const skin = material(0xf6c494);
-  const skinShade = material(0xdfaa7d);
-  const cheek = material(0xedb081);
-  const black = material(0x0b101a);
-  const hairShine = material(0x171e2a);
-  const white = material(0xfff5df);
-  const red = material(0xc73131);
-  const redLight = material(0xef5144);
-  const sheath = material(0x811e24);
-  const strap = material(0xc29b67);
-  const brown = material(0x805034);
-  const tailTip = material(0x69412e);
+  const orange = material(0xf77c24);
+  const orangeLight = material(0xff9638);
+  const orangeDark = material(0xc45219);
+  const blue = material(0x164b99);
+  const blueLight = material(0x2268b2);
+  const blueDark = material(0x142d60);
+  const skin = material(0xf3bc86);
+  const skinShade = material(0xd79561);
+  const hair = material(0x141a25);
+  const hairLight = material(0x252c3b);
+  const dark = material(0x171e2b);
+  const white = material(0xfff7e8);
+  const sole = material(0xe6ba79);
 
   function mesh(geometry, mat, parent, x = 0, y = 0, z = 0) {
     const part = new THREE.Mesh(geometry, mat);
@@ -39,191 +38,160 @@ export function createAvatar() {
     if (rotation) part.rotation.set(...rotation);
     return part;
   }
-  function rounded(parent, mat, dimensions, position, segments = 12) {
-    const part = mesh(new THREE.SphereGeometry(1, segments, 10), mat, parent, ...position);
-    part.scale.set(...dimensions);
-    return part;
-  }
   function pivot(parent, x, y, z = 0) {
     const joint = new THREE.Group();
     joint.position.set(x, y, z);
     parent.add(joint);
     return joint;
   }
-  function plate(parent, mat, points, z, depth = 0.014) {
+  function plate(parent, mat, points, z) {
     const shape = new THREE.Shape();
     points.forEach(([x, y], i) => i ? shape.lineTo(x, y) : shape.moveTo(x, y));
     shape.closePath();
-    return mesh(new THREE.ExtrudeGeometry(shape, {
-      depth, bevelEnabled: false, steps: 1,
-    }), mat, parent, 0, 0, z);
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.014, bevelEnabled: false, steps: 1,
+    });
+    return mesh(geometry, mat, parent, 0, 0, z);
   }
-  function rod(parent, mat, from, to, radius = 0.02, segments = 8) {
-    const start = new THREE.Vector3(...from);
-    const end = new THREE.Vector3(...to);
+
+  // Broad shoulders, a narrow waist, and folded fabric keep the silhouette readable.
+  const torso = pivot(body, 0, 0.97);
+  plate(torso, orange, [
+    [-0.205, 0], [0.205, 0], [0.285, 0.30], [0.26, 0.39],
+    [0.16, 0.43], [-0.16, 0.43], [-0.26, 0.39], [-0.285, 0.30],
+  ], -0.165).scale.z = 23;
+  // The extruded torso spans -0.165 to +0.157, while its chest panels sit in front.
+  plate(torso, blue, [[-0.15, 0.427], [0.15, 0.427], [0, 0.16]], -0.184);
+  box(torso, orangeLight, [0.058, 0.34, 0.026], [-0.104, 0.267, -0.195], [0, 0, -0.40]);
+  box(torso, orangeLight, [0.058, 0.34, 0.026], [0.104, 0.267, -0.195], [0, 0, 0.40]);
+  box(torso, orangeDark, [0.018, 0.20, 0.014], [-0.18, 0.12, -0.173], [0, 0, -0.18]);
+  box(torso, orangeDark, [0.018, 0.18, 0.014], [0.16, 0.11, -0.173], [0, 0, 0.21]);
+  box(body, orange, [0.45, 0.20, 0.30], [0, 0.89, 0]);
+  box(body, blue, [0.47, 0.095, 0.335], [0, 0.976, 0]);
+  box(body, blueLight, [0.10, 0.10, 0.045], [0.035, 0.97, -0.19], [0, 0, -0.14]);
+  const beltTail = box(body, blue, [0.075, 0.25, 0.035], [0.055, 0.82, -0.19], [0, 0, -0.16]);
+  const beltTail2 = box(body, blueDark, [0.065, 0.20, 0.035], [0.14, 0.84, -0.175], [0, 0, 0.28]);
+
+  // An original geometric crest on the back of the gi.
+  mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.018, 12), blueDark, torso, 0, 0.27, 0.17)
+    .rotation.x = Math.PI / 2;
+  mesh(new THREE.CylinderGeometry(0.094, 0.094, 0.019, 12), white, torso, 0, 0.27, 0.181)
+    .rotation.x = Math.PI / 2;
+  box(torso, dark, [0.025, 0.12, 0.012], [0, 0.27, 0.197]);
+  box(torso, dark, [0.11, 0.025, 0.012], [0, 0.29, 0.198]);
+  box(torso, dark, [0.075, 0.024, 0.012], [0, 0.245, 0.198], [0, 0, -0.5]);
+
+  const head = pivot(torso, 0, 0.48, 0);
+  box(head, skinShade, [0.16, 0.11, 0.17], [0, -0.015, 0]);
+  box(head, skin, [0.36, 0.34, 0.30], [0, 0.17, -0.008]);
+  box(head, skin, [0.29, 0.10, 0.275], [0, -0.025, -0.012]);
+  box(head, skinShade, [0.065, 0.115, 0.09], [-0.196, 0.12, 0]);
+  box(head, skinShade, [0.065, 0.115, 0.09], [0.196, 0.12, 0]);
+  box(head, skin, [0.035, 0.07, 0.10], [0, 0.10, -0.18]);
+  for (const side of [-1, 1]) {
+    box(head, white, [0.112, 0.047, 0.018], [side * 0.087, 0.20, -0.166], [0, 0, side * 0.10]);
+    box(head, dark, [0.032, 0.041, 0.012], [side * 0.068, 0.198, -0.18]);
+    box(head, hair, [0.125, 0.025, 0.025], [side * 0.083, 0.244, -0.178], [0, 0, side * 0.20]);
+    box(head, skinShade, [0.054, 0.012, 0.012], [side * 0.113, 0.101, -0.166], [0, 0, -side * 0.2]);
+  }
+  box(head, dark, [0.073, 0.012, 0.012], [0, 0.022, -0.157]);
+
+  // Uneven swept locks keep Goku's silhouette broad instead of forming an upright crown.
+  box(head, hair, [0.375, 0.125, 0.31], [0, 0.325, 0.005]);
+  box(head, hair, [0.365, 0.20, 0.10], [0, 0.245, 0.13]);
+  function lock(base, tip, width, mat = hair) {
+    const start = new THREE.Vector3(...base);
+    const end = new THREE.Vector3(...tip);
     const direction = end.clone().sub(start);
-    const part = mesh(new THREE.CylinderGeometry(radius, radius, direction.length(), segments), mat, parent);
+    const geometry = new THREE.ConeGeometry(width, direction.length(), 4, 1);
+    const part = mesh(geometry, mat, head);
     part.position.copy(start.add(end).multiplyScalar(0.5));
     part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
     return part;
   }
-  function curve(parent, mat, points, radius, tubularSegments = 20) {
-    const path = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
-    return mesh(new THREE.TubeGeometry(path, tubularSegments, radius, 7, false), mat, parent);
-  }
-
-  // A short, loose sleeveless gi: narrow shoulders and an oversized child's head.
-  const torso = pivot(body, 0, 0.60);
-  plate(torso, blue, [
-    [-0.20, 0], [0.20, 0], [0.215, 0.22], [0.18, 0.29],
-    [0.10, 0.31], [-0.10, 0.31], [-0.18, 0.29], [-0.215, 0.22],
-  ], -0.135, 0.27);
-  plate(torso, skin, [[-0.106, 0.314], [0.106, 0.314], [0, 0.113]], -0.15);
-  box(torso, blueLight, [0.032, 0.23, 0.022], [-0.063, 0.21, -0.164], [0, 0, -0.47]);
-  box(torso, blueLight, [0.032, 0.23, 0.022], [0.063, 0.21, -0.164], [0, 0, 0.47]);
-  box(torso, blueLight, [0.018, 0.20, 0.012], [-0.171, 0.13, -0.145], [0, 0, -0.08]);
-  box(torso, blueLight, [0.018, 0.20, 0.012], [0.171, 0.13, -0.145], [0, 0, 0.08]);
-  box(body, blue, [0.405, 0.16, 0.28], [0, 0.515, 0]);
-  box(body, white, [0.423, 0.071, 0.303], [0, 0.600, 0]);
-  rounded(body, white, [0.055, 0.052, 0.038], [0.045, 0.596, -0.175], 8);
-  const beltTail = box(body, white, [0.063, 0.20, 0.021], [0.038, 0.478, -0.17], [0, 0, -0.16]);
-  const beltTail2 = box(body, white, [0.055, 0.16, 0.021], [0.107, 0.501, -0.16], [0, 0, 0.30]);
-  box(body, skin, [0.12, 0.10, 0.13], [0, 0.927, 0]);
-
-  // The red Power Pole and its darker sheath are angled across his small back.
-  const equipment = pivot(torso, 0, 0, 0);
-  rod(equipment, red, [-0.34, -0.17, 0.205], [0.37, 0.54, 0.205], 0.026);
-  rod(equipment, sheath, [-0.33, -0.16, 0.205], [0.235, 0.405, 0.205], 0.035);
-  rod(equipment, redLight, [0.23, 0.40, 0.205], [0.267, 0.437, 0.205], 0.041);
-  rod(equipment, white, [0.347, 0.517, 0.205], [0.366, 0.536, 0.205], 0.028);
-  rod(equipment, strap, [-0.16, 0.285, 0.156], [0.16, 0.015, 0.156], 0.022, 4);
-  rod(torso, strap, [0.158, 0.281, -0.157], [-0.155, 0.020, -0.157], 0.018, 4);
-  box(torso, white, [0.042, 0.038, 0.015], [-0.08, 0.083, -0.183], [0, 0, -0.78]);
-
-  const head = pivot(torso, 0, 0.49, -0.005);
-  rounded(head, skin, [0.245, 0.230, 0.201], [0, 0, 0], 16);
-  rounded(head, skin, [0.215, 0.135, 0.184], [0, -0.098, -0.012], 12);
-  for (const side of [-1, 1]) {
-    rounded(head, skin, [0.057, 0.078, 0.048], [side * 0.252, -0.015, 0.004], 10);
-    rounded(head, skinShade, [0.026, 0.043, 0.009], [side * 0.268, -0.015, -0.035], 10);
-    // Wide white eyes and slim black pupils match his early anime expression.
-    rounded(head, white, [0.075, 0.087, 0.019], [side * 0.096, 0.025, -0.188], 16);
-    rounded(head, black, [0.024, 0.055, 0.012], [side * 0.084, 0.021, -0.207], 16);
-    rounded(head, white, [0.005, 0.008, 0.005], [side * 0.084 - 0.006, 0.040, -0.219], 10);
-    curve(head, black, [
-      [side * 0.151, 0.130, -0.167], [side * 0.105, 0.145, -0.182],
-      [side * 0.062, 0.137, -0.186],
-    ], 0.008, 8);
-    rounded(head, cheek, [0.035, 0.015, 0.009], [side * 0.155, -0.078, -0.169], 10);
-  }
-  rounded(head, skinShade, [0.024, 0.021, 0.031], [0, -0.059, -0.199], 10);
-  // A small curved, friendly smile, with a sliver of teeth.
-  const smile = new THREE.Shape();
-  smile.moveTo(-0.064, -0.111);
-  smile.quadraticCurveTo(0, -0.134, 0.064, -0.111);
-  smile.quadraticCurveTo(0, -0.190, -0.064, -0.111);
-  mesh(new THREE.ExtrudeGeometry(smile, {depth: 0.009, bevelEnabled: false, curveSegments: 8}), black, head, 0, 0, -0.184);
-  curve(head, white, [[-0.045, -0.123, -0.189], [0, -0.133, -0.193], [0.045, -0.123, -0.189]], 0.009, 12);
-
-  // Broad swept locks make the early Dragon Ball silhouette asymmetrical, not a crown.
-  rounded(head, black, [0.253, 0.165, 0.213], [0, 0.137, 0.020], 12);
-  rounded(head, black, [0.23, 0.16, 0.11], [0, 0.06, 0.13], 10);
-  function lock(points, z = -0.12, depth = 0.26, mat = black) {
-    return plate(head, mat, points, z, depth);
-  }
-  lock([[-0.12, 0.17], [-0.25, 0.18], [-0.435, 0.265], [-0.31, 0.284], [-0.15, 0.258]], -0.085, 0.25);
-  lock([[-0.13, 0.22], [-0.29, 0.27], [-0.405, 0.398], [-0.24, 0.355], [-0.075, 0.30]], -0.07, 0.25);
-  lock([[-0.07, 0.25], [-0.19, 0.32], [-0.17, 0.445], [-0.065, 0.383], [0.065, 0.28]], -0.055, 0.25);
-  lock([[0.03, 0.25], [0.105, 0.37], [0.282, 0.402], [0.235, 0.30], [0.14, 0.20]], -0.02, 0.25);
-  lock([[0.15, 0.22], [0.25, 0.28], [0.405, 0.27], [0.335, 0.19], [0.20, 0.12]], -0.02, 0.22);
-  lock([[0.18, 0.13], [0.29, 0.18], [0.37, 0.12], [0.285, 0.075], [0.19, 0.04]], 0.025, 0.20);
-  lock([[-0.16, 0.18], [-0.26, 0.14], [-0.30, 0.055], [-0.215, 0.07], [-0.15, 0.12]], -0.10, 0.20);
-  // Three forehead locks leave his eyebrows and wide eyes uncovered.
-  lock([[-0.19, 0.20], [-0.04, 0.235], [-0.112, 0.104]], -0.199, 0.075);
-  lock([[-0.065, 0.237], [0.10, 0.23], [0.025, 0.118]], -0.207, 0.085);
-  lock([[0.085, 0.235], [0.20, 0.19], [0.176, 0.095]], -0.185, 0.075);
-  lock([[-0.22, 0.283], [-0.32, 0.352], [-0.15, 0.30]], -0.133, 0.013, hairShine);
+  lock([-0.06, 0.34, 0.01], [-0.31, 0.53, 0.015], 0.14);
+  lock([0.035, 0.36, 0.02], [-0.085, 0.63, 0.02], 0.14, hairLight);
+  lock([-0.14, 0.32, 0.025], [-0.41, 0.35, 0.055], 0.135);
+  lock([0.10, 0.34, 0.025], [0.29, 0.55, 0.055], 0.145);
+  lock([-0.15, 0.28, 0.08], [-0.34, 0.25, 0.20], 0.125);
+  lock([0.15, 0.28, 0.08], [0.39, 0.37, 0.22], 0.13);
+  lock([-0.04, 0.34, 0.105], [-0.19, 0.47, 0.30], 0.135);
+  lock([0.09, 0.32, 0.10], [0.25, 0.40, 0.29], 0.12);
+  lock([-0.11, 0.30, -0.10], [-0.20, 0.25, -0.22], 0.10);
+  lock([0.05, 0.32, -0.11], [-0.025, 0.245, -0.205], 0.10);
+  lock([0.14, 0.31, -0.09], [0.18, 0.26, -0.22], 0.09);
 
   const arms = [];
   const legs = [];
   for (const side of [-1, 1]) {
-    const arm = pivot(torso, side * 0.25, 0.245);
-    rounded(arm, skin, [0.079, 0.115, 0.082], [side * 0.006, -0.074, 0], 10);
-    const elbow = pivot(arm, 0, -0.17);
-    rounded(elbow, skin, [0.071, 0.10, 0.075], [0, -0.055, -0.004], 10);
-    box(elbow, red, [0.146, 0.065, 0.155], [0, -0.115, -0.005]);
-    box(elbow, redLight, [0.149, 0.016, 0.158], [0, -0.094, -0.005]);
-    rounded(elbow, skin, [0.080, 0.072, 0.080], [0, -0.185, -0.008], 10);
-    rounded(elbow, skinShade, [0.028, 0.041, 0.039], [-side * 0.069, -0.168, -0.047], 8);
-    arms.push({arm, elbow, side});
+    const arm = pivot(torso, side * 0.32, 0.34);
+    arm.rotation.z = side * 0.10;
+    box(arm, orangeLight, [0.21, 0.16, 0.255], [side * 0.007, -0.025, 0]);
+    box(arm, blue, [0.195, 0.075, 0.22], [0, -0.11, 0]);
+    box(arm, skin, [0.175, 0.22, 0.185], [0, -0.205, 0]);
+    box(arm, skinShade, [0.11, 0.028, 0.02], [0, -0.19, -0.10]);
+    const elbow = pivot(arm, 0, -0.30);
+    box(elbow, skin, [0.155, 0.205, 0.17], [0, -0.09, -0.008]);
+    box(elbow, blue, [0.17, 0.095, 0.185], [0, -0.19, -0.008]);
+    box(elbow, blueLight, [0.175, 0.025, 0.19], [0, -0.16, -0.008]);
+    box(elbow, skin, [0.165, 0.135, 0.185], [0, -0.292, -0.012]);
+    box(elbow, skinShade, [0.05, 0.075, 0.10], [-side * 0.088, -0.27, -0.06]);
+    for (let finger = 0; finger < 3; finger += 1) {
+      box(elbow, skinShade, [0.011, 0.045, 0.01], [(finger - 1) * 0.038, -0.305, -0.108]);
+    }
+    arms.push({ arm, elbow, side });
 
-    const hip = pivot(body, side * 0.113, 0.465);
-    rounded(hip, blue, [0.136, 0.153, 0.148], [side * 0.008, -0.105, 0], 10);
-    box(hip, blueLight, [0.016, 0.17, 0.013], [side * 0.095, -0.105, -0.116], [0, 0, -side * 0.1]);
-    const knee = pivot(hip, 0, -0.205);
-    rounded(knee, blue, [0.112, 0.108, 0.127], [0, -0.040, 0], 10);
-    box(knee, blueLight, [0.19, 0.034, 0.20], [0, -0.105, 0]);
-    box(knee, skin, [0.122, 0.053, 0.13], [0, -0.14, 0]);
-    rounded(knee, blueDark, [0.115, 0.061, 0.158], [0, -0.195, -0.029], 12);
-    box(knee, red, [0.218, 0.033, 0.278], [0, -0.225, -0.024]);
-    box(knee, white, [0.22, 0.018, 0.282], [0, -0.251, -0.025]);
-    box(knee, white, [0.17, 0.024, 0.018], [0, -0.187, -0.173]);
-    legs.push({hip, knee, side});
+    const hip = pivot(body, side * 0.135, 0.86);
+    box(hip, orange, [0.255, 0.33, 0.29], [side * 0.012, -0.165, 0]);
+    box(hip, orangeLight, [0.025, 0.25, 0.016], [side * 0.09, -0.17, -0.152], [0, 0, -side * 0.08]);
+    const knee = pivot(hip, 0, -0.355);
+    box(knee, orange, [0.225, 0.17, 0.25], [0, -0.055, 0]);
+    box(knee, orangeDark, [0.16, 0.022, 0.018], [0, -0.06, -0.133], [0, 0, side * 0.15]);
+    box(knee, blue, [0.215, 0.285, 0.235], [0, -0.245, 0]);
+    box(knee, blueLight, [0.225, 0.055, 0.245], [0, -0.125, 0]);
+    box(knee, blueDark, [0.23, 0.135, 0.35], [0, -0.4225, -0.052]);
+    box(knee, sole, [0.235, 0.025, 0.355], [0, -0.4925, -0.052]);
+    box(knee, orangeLight, [0.035, 0.24, 0.014], [0, -0.258, -0.125]);
+    box(knee, sole, [0.225, 0.025, 0.035], [0, -0.385, -0.19]);
+    legs.push({ hip, knee, side });
   }
-
-  // The tail emerges from the lower back, then curls around into a readable silhouette.
-  const tail = pivot(body, 0, 0.505, 0.15);
-  curve(tail, brown, [
-    [0, 0, 0], [0.07, -0.035, 0.17], [0.24, -0.055, 0.30],
-    [0.40, 0.015, 0.34], [0.46, 0.17, 0.30], [0.40, 0.27, 0.26],
-    [0.32, 0.25, 0.25],
-  ], 0.032, 28);
-  rounded(tail, tailTip, [0.037, 0.038, 0.037], [0.32, 0.25, 0.25], 10);
 
   let previousTime;
   let phase = 0;
   let motion = 0;
   let airborne = 0;
-  function update({time = 0, speed = 0, grounded = true, sprinting = false, verticalVelocity = 0} = {}) {
-    // Guard the public animation boundary so a transient controller value cannot poison transforms.
-    time = Number.isFinite(time) ? time : (previousTime ?? 0);
-    speed = Number.isFinite(speed) ? Math.abs(speed) : 0;
-    verticalVelocity = Number.isFinite(verticalVelocity) ? verticalVelocity : 0;
+  function update({ time = 0, speed = 0, grounded = true, sprinting = false, verticalVelocity = 0 } = {}) {
     const dt = previousTime === undefined ? 1 / 60 : THREE.MathUtils.clamp(time - previousTime, 0, 0.05);
     previousTime = time;
     const blend = 1 - Math.exp(-dt * 12);
-    motion += (THREE.MathUtils.clamp(speed / 4.3, 0, 1) - motion) * blend;
+    motion += (THREE.MathUtils.clamp(Math.abs(speed) / 4.3, 0, 1) - motion) * blend;
     airborne += ((grounded ? 0 : 1) - airborne) * blend;
-    phase += dt * (6 + Math.min(speed, 10) * 1.65);
-    const stride = motion * (sprinting ? 0.83 : 0.60) * (1 - airborne);
-    const breath = Math.sin(time * 2.4);
-    body.position.y = Math.abs(Math.cos(phase)) * motion * 0.025 * (1 - airborne);
-    torso.position.y = 0.60 + breath * 0.003;
-    torso.rotation.x = -motion * (sprinting ? 0.12 : 0.055) - airborne * 0.035;
+    phase += dt * (5.5 + Math.min(Math.abs(speed), 10) * 1.45);
+    const stride = motion * (sprinting ? 0.88 : 0.63) * (1 - airborne);
+    const breath = Math.sin(time * 2.5);
+    body.position.y = Math.abs(Math.cos(phase)) * motion * 0.032 * (1 - airborne) + breath * 0.005;
+    torso.rotation.x = -motion * (sprinting ? 0.13 : 0.065) - airborne * 0.04;
     torso.rotation.y = Math.sin(phase) * motion * 0.055 * (1 - airborne);
-    torso.rotation.z = Math.cos(phase) * motion * 0.022 * (1 - airborne);
+    torso.rotation.z = Math.cos(phase) * motion * 0.025 * (1 - airborne);
     head.rotation.y = -torso.rotation.y * 0.55;
-    head.rotation.x = -torso.rotation.x * 0.55 + breath * 0.01;
-    beltTail.rotation.x = -motion * 0.25 + Math.sin(phase * 2) * motion * 0.12;
-    beltTail2.rotation.x = -motion * 0.18 + Math.sin(phase * 2 + 0.8) * motion * 0.09;
-    tail.rotation.y = Math.sin(time * 2.1) * 0.16 + Math.sin(phase) * motion * 0.10;
-    tail.rotation.x = Math.sin(time * 2.1 + 0.8) * 0.06 - airborne * 0.16;
-    tail.rotation.z = Math.sin(time * 1.7) * 0.045;
-    for (const {hip, knee, side} of legs) {
+    head.rotation.x = -torso.rotation.x * 0.45 + breath * 0.012;
+    beltTail.rotation.x = -motion * 0.3 + Math.sin(phase * 2) * motion * 0.14;
+    beltTail2.rotation.x = -motion * 0.2 + Math.sin(phase * 2 + 0.8) * motion * 0.10;
+    for (const { hip, knee, side } of legs) {
       const cycle = phase + (side === 1 ? Math.PI : 0);
-      hip.rotation.x = Math.sin(cycle) * stride + airborne * (side === -1 ? 0.33 : -0.20);
-      hip.rotation.z = -side * airborne * 0.045;
-      knee.rotation.x = -Math.max(0, Math.cos(cycle)) * motion * (sprinting ? 0.95 : 0.65) * (1 - airborne)
-        - airborne * (side === -1 ? 0.65 : 0.36);
+      hip.rotation.x = Math.sin(cycle) * stride + airborne * (side === -1 ? 0.32 : -0.22);
+      hip.rotation.z = -side * (0.025 + airborne * 0.045);
+      knee.rotation.x = -Math.max(0, Math.cos(cycle)) * motion * (sprinting ? 1.05 : 0.70) * (1 - airborne)
+        - airborne * (side === -1 ? 0.68 : 0.38);
     }
-    for (const {arm, elbow, side} of arms) {
+    for (const { arm, elbow, side } of arms) {
       const cycle = phase + (side === 1 ? Math.PI : 0);
-      arm.rotation.x = -Math.sin(cycle) * stride * 0.85 - airborne * 0.32;
-      arm.rotation.z = side * (0.09 + breath * 0.009 + airborne * 0.16);
-      elbow.rotation.x = -0.12 - motion * (sprinting ? 0.72 : 0.30)
-        - airborne * (verticalVelocity > 0 ? 0.55 : 0.25);
+      arm.rotation.x = -Math.sin(cycle) * stride * 0.85 - airborne * 0.35;
+      arm.rotation.z = side * (0.10 + breath * 0.009 + airborne * 0.16);
+      elbow.rotation.x = -0.16 - motion * (sprinting ? 0.80 : 0.35)
+        - airborne * (verticalVelocity > 0 ? 0.60 : 0.30);
     }
   }
   update();
-  return {group, update, eyeHeight: 1.115, focusHeight: 0.91};
+  return { group, update };
 }

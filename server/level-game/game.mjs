@@ -42,7 +42,7 @@ try {
   ));
   const keys = new Set();
   const joystick = { x: 0, y: 0 };
-  let yaw = 0, pitch = .27, distance = 4.8, firstPerson = false;
+  let yaw = 0, pitch = .27, distance = 5.8, firstPerson = false;
   let dragging = false, lastPointerX = 0, lastPointerY = 0, touchJump = false;
   let avatarYaw = 0, lastFrame = performance.now(), elapsed = 0;
   const target = new THREE.Vector3();
@@ -113,7 +113,7 @@ try {
   document.addEventListener('pointerlockerror', () => { hint.textContent = 'Drag to look around'; });
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
-    distance = THREE.MathUtils.clamp(distance + event.deltaY * .005, 2.4, 10);
+    distance = THREE.MathUtils.clamp(distance + event.deltaY * .005, 3.2, 10);
   }, { passive: false });
   canvas.addEventListener('contextmenu', event => event.preventDefault());
 
@@ -176,9 +176,9 @@ try {
     avatar.group.rotation.y = avatarYaw;
     avatar.update({ time: elapsed, speed: player.speed, grounded: player.grounded, sprinting, verticalVelocity: player.vy });
     world.update?.(elapsed, dt);
-    target.set(player.x, player.y + avatar.focusHeight, player.z);
+    target.set(player.x, player.y + 1.30, player.z);
     if (firstPerson) {
-      camera.position.set(player.x, player.y + avatar.eyeHeight, player.z);
+      camera.position.set(player.x, player.y + 1.59, player.z);
       desired.set(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)).add(camera.position);
       camera.lookAt(desired);
       avatar.group.visible = false;

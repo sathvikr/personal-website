@@ -214,6 +214,19 @@ export function createAvatar() {
   firstPersonPole.scale.setScalar(0.62);
   firstPersonHands[1].hand.add(firstPersonPole);
   firstPersonPole.position.set(0, 0.02, -0.05);
+  // A full articulated leg extends from below the camera frame, so a kick stays attached to the body.
+  const firstPersonLegs = legs.map(({hip, side}) => {
+    const root = hip.clone(true);
+    root.name = side === -1 ? 'First person left kick' : 'First person right kick';
+    root.position.set(side * .15, -.46, -.45);
+    root.scale.setScalar(.67);
+    root.quaternion.identity();
+    const knee = root.children.find(part => part.isGroup);
+    const ankle = knee.getObjectByName(side === -1 ? 'Left foot' : 'Right foot');
+    firstPersonGroup.add(root);
+    root.visible = false;
+    return {root, knee, ankle, side};
+  });
   firstPersonGroup.traverse(part => {
     if (part.isMesh) {
       part.castShadow = false;
@@ -295,9 +308,10 @@ export function createAvatar() {
       Object.assign(entryPose, lastPose);
       attackId = currentId;
     }
-    // New presses and buffered follow-ups inherit the previous guard, including its wrist angle.
-    if (validAttack && progress < .14) {
-      const u = progress / .14, entry = u * u * (3 - 2 * u);
+    // Early links inherit the exact in-flight pose, rather than dropping through guard.
+    const entryWindow = attack?.chained ? .24 : .20;
+    if (validAttack && progress < entryWindow) {
+      const u = progress / entryWindow, entry = u * u * (3 - 2 * u);
       for (const name of ATTACK_POSE_FIELDS) {
         let from = entryPose[name];
         if (name === 'staffZ' || name === 'fpStaffZ') from += Math.round((pose[name] - from) / (Math.PI * 2)) * Math.PI * 2;
@@ -308,12 +322,16 @@ export function createAvatar() {
     // Contact locks movement immediately; don't keep the previous run cycle in the feet.
     const stanceMotion = validAttack ? THREE.MathUtils.clamp(speed / 4.3, 0, 1) : motion;
     const planted = stance * (1 - airborne) * (1 - Math.min(1, stanceMotion * 1.1));
+    // The kicking leg and hip motion remain authored in the air or while moving.
+    // Only the supporting foot's world-relative plant depends on grounded locomotion.
+    const kickPose = !equipped ? stance * Math.max(pose.leftKick, pose.rightKick) : 0;
+    const bodyWeight = Math.max(planted, kickPose);
     const stride = motion * (sprinting ? .88 : .63) * (1 - airborne);
     const breath = Math.sin(time * 2.5);
-    body.position.set(pose.shiftX * planted * body.scale.x,
-      Math.abs(Math.cos(phase)) * motion * .023 * (1 - airborne) - pose.drop * planted * body.scale.y,
-      pose.shiftZ * planted * body.scale.z);
-    body.rotation.y = pose.pelvisYaw * planted;
+    body.position.set(pose.shiftX * bodyWeight * body.scale.x,
+      Math.abs(Math.cos(phase)) * motion * .023 * (1 - airborne) - pose.drop * bodyWeight * body.scale.y,
+      pose.shiftZ * bodyWeight * body.scale.z);
+    body.rotation.y = pose.pelvisYaw * bodyWeight;
     torso.position.y = .97 + breath * .004 * (1 - stance * .6);
     torso.rotation.set(
       THREE.MathUtils.lerp(-motion * (sprinting ? .13 : .065) - airborne * .04, pose.torsoX, stance),
@@ -330,20 +348,25 @@ export function createAvatar() {
       knee.rotation.set(-Math.max(0, Math.cos(cycle)) * motion * (sprinting ? 1.05 : .70) * (1 - airborne)
         - airborne * (side === -1 ? .68 : .38), 0, 0);
       ankle.rotation.set(0, 0, 0);
-      if (planted > .001) {
-        // At rest the same solver reproduces the original feet; guard widens and staggers them.
-        footTarget.set(side * THREE.MathUtils.lerp(.135, .23, planted) * body.scale.x,
-          .12 * body.scale.y,
-          (side === -1 ? -.14 : .12) * planted * body.scale.z).applyMatrix4(bodyInverse);
+      const kickWeight = !equipped ? stance * pose[side === -1 ? 'leftKick' : 'rightKick'] : 0;
+      const legWeight = Math.max(planted, kickWeight);
+      if (legWeight > .001) {
+        // Kick endpoints are avatar-relative in every movement state; support planting is grounded-only.
+        // Blend the solved limb once, so movement cannot shrink the actual kick twice.
+        const footPrefix = side === -1 ? 'leftFoot' : 'rightFoot';
+        footTarget.set(pose[`${footPrefix}X`] * body.scale.x,
+          pose[`${footPrefix}Y`] * body.scale.y,
+          pose[`${footPrefix}Z`] * body.scale.z).applyMatrix4(bodyInverse);
         hintVector.set(0, 0, -1);
-        desiredRotation.setFromEuler(euler.set(0, -body.rotation.y + side * planted * .10, 0));
+        inverseRotation.copy(body.quaternion).invert();
+        desiredRotation.setFromEuler(euler.set(pose[`${footPrefix}RX`], pose[`${footPrefix}RY`], pose[`${footPrefix}RZ`])).premultiply(inverseRotation);
         const [hipBase, kneeBase, ankleBase] = base;
         hipBase.copy(hip.quaternion); kneeBase.copy(knee.quaternion); ankleBase.copy(ankle.quaternion);
         solveLimb(hip, knee, ankle, footTarget, hintVector, .355, .385, desiredRotation);
         // Walking/airborne motion is retained through the transition into a planted stance.
-        hip.quaternion.slerp(hipBase, 1 - planted);
-        knee.quaternion.slerp(kneeBase, 1 - planted);
-        ankle.quaternion.slerp(ankleBase, 1 - planted);
+        hip.quaternion.slerp(hipBase, 1 - legWeight);
+        knee.quaternion.slerp(kneeBase, 1 - legWeight);
+        ankle.quaternion.slerp(ankleBase, 1 - legWeight);
       }
     }
     for (const { arm, elbow, hand, side } of arms) {
@@ -398,6 +421,14 @@ export function createAvatar() {
         THREE.MathUtils.lerp(-.24, pose[`${prefix}Y`], weight) + bob,
         THREE.MathUtils.lerp(-.43, pose[`${prefix}Z`], weight));
       hand.rotation.set(pose[`${prefix}RX`] * weight, pose[`${prefix}RY`] * weight, pose[`${prefix}RZ`] * weight);
+    }
+    for (const {root, knee, ankle, side} of firstPersonLegs) {
+      const prefix = side === -1 ? 'fpLeftFoot' : 'fpRightFoot';
+      root.visible = !equipped && pose[`${prefix}Visible`] > .005;
+      footTarget.set(pose[`${prefix}X`], pose[`${prefix}Y`], pose[`${prefix}Z`]);
+      hintVector.set(side * .20, -1, 0);
+      desiredRotation.setFromEuler(euler.set(pose[`${prefix}RX`], pose[`${prefix}RY`], pose[`${prefix}RZ`]));
+      solveLimb(root, knee, ankle, footTarget, hintVector, .355 * .67, .385 * .67, desiredRotation);
     }
     // A second grip follows the staff in camera space, instead of the pole orbiting loose fists.
     if (equipped) {

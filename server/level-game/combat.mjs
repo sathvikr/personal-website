@@ -2,16 +2,17 @@
 export const COMBOS = Object.freeze([
   { id: 'basic-punch', name: 'Basic Punch', description: 'A single straight punch.', kind: 'punch', steps: 1, requiredHits: 0 },
   { id: 'double-strike', name: 'Double Strike', description: 'Chain a left jab into a right cross.', kind: 'punch', steps: 2, requiredHits: 8 },
-  { id: 'rising-strike', name: 'Rising Strike', description: 'Finish a three-hit chain with an uppercut.', kind: 'punch', steps: 3, requiredHits: 20, requires: 'double-strike' },
-  { id: 'dragon-rush', name: 'Dragon Rush', description: 'A four-hit rush with a powerful finishing blow.', kind: 'punch', steps: 4, requiredHits: 45, requires: 'rising-strike' },
+  { id: 'rising-strike', name: 'Rising Strike', description: 'Chain a jab and cross into a rising kick.', kind: 'punch', steps: 3, requiredHits: 20, requires: 'double-strike' },
+  { id: 'dragon-rush', name: 'Dragon Rush', description: 'Chain a jab, cross, and rising kick into a roundhouse.', kind: 'punch', steps: 4, requiredHits: 45, requires: 'rising-strike' },
   { id: 'pole-flurry', name: 'Pole Flurry', description: 'Chain three Power Pole strikes into a spinning finish.', kind: 'pole', steps: 3, requiredHits: 12 },
 ].map(Object.freeze));
 
 const combosById = new Map(COMBOS.map(combo => [combo.id, combo]));
 const basicPole = { id: 'basic-pole', name: 'Power Pole', kind: 'pole', steps: 1 };
 // Windup, contact and follow-through are all inside these authored clip lengths.
-const attackDurations = { punch: [.42, .46, .56, .62], pole: [.54, .58, .72] };
-const recoveryTime = attack => attack.stage >= 3 ? .12 : .08;
+const attackDurations = { punch: [.24, .26, .34, .40], pole: [.32, .34, .44] };
+const attackMoves = { punch: ['jab', 'cross', 'front-kick', 'roundhouse'], pole: ['pole-sweep', 'pole-thrust', 'pole-spin'] };
+const recoveryTime = attack => attack.combo.steps > 1 && attack.stage === attack.combo.steps ? .055 : .025;
 const count = value => Number.isFinite(value) ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value))) : 0;
 const practiceFor = (progress, combo) => combo.kind === 'pole' ? count(progress.poleHits) : count(progress.hits);
 
@@ -81,7 +82,7 @@ export function createCombat({ gadgets = [], progress = createProgress() } = {})
   let selectedGadgetId = inventory.keys().next().value ?? null;
   let equippedId = null;
   let active = null;
-  let buffered = false;
+  const queuedClicks = [];
   let chain = null;
   let clock = 0;
   let blockedUntil = 0;
@@ -97,22 +98,24 @@ export function createCombat({ gadgets = [], progress = createProgress() } = {})
       : kind === 'pole' ? basicPole : combosById.get('basic-punch');
   }
 
-  function start(combo, stage, startedAt) {
+  function start(combo, stage, startedAt, chained = false) {
+    const kick = combo.kind === 'punch' && stage >= 3;
     active = {
       id: nextId++, kind: combo.kind, stage, comboId: combo.id,
       label: combo.steps > 1 ? `${combo.name} · ${stage}/${combo.steps}` : combo.name,
-      reach: (combo.kind === 'pole' ? 1.0 : .60) + (stage - 1) * .02,
+      move: attackMoves[combo.kind][stage - 1], chained,
+      reach: kick ? (stage === 3 ? .73 : .80) : (combo.kind === 'pole' ? 1.0 : .60) + (stage - 1) * .02,
+      strikeHeight: kick ? .72 : .85,
       damage: (combo.kind === 'pole' ? 14 : 10) + (stage - 1) * 4,
       startedAt, duration: attackDurations[combo.kind][stage - 1],
       combo, struck: false,
     };
-    buffered = false;
   }
 
   function snapshot(attack = active) {
     if (!attack) return null;
-    const { id, kind, stage, comboId, label, reach, damage } = attack;
-    return { id, kind, stage, comboId, label, reach, damage,
+    const { id, kind, stage, comboId, label, move, chained, reach, strikeHeight, damage } = attack;
+    return { id, kind, stage, comboId, label, move, chained, reach, strikeHeight, damage,
       progress: Math.max(0, Math.min(1, (clock - attack.startedAt) / attack.duration)) };
   }
 
@@ -125,17 +128,24 @@ export function createCombat({ gadgets = [], progress = createProgress() } = {})
         const { progress: unused, ...strike } = snapshot();
         pendingStrikes.push(strike);
       }
+      // A queued continuation cuts only the recovery, never the contact. Late
+      // presses start at their actual time instead of backdating the next hit.
+      const linksAt = Math.max(active.startedAt + active.duration * .68, queuedClicks[0] ?? Infinity);
+      if (queuedClicks.length && active.stage < active.combo.steps && clock >= linksAt) {
+        const finished = active;
+        queuedClicks.shift();
+        start(finished.combo, finished.stage + 1, linksAt, true);
+        continue;
+      }
       if (clock < endsAt) break;
       const finished = active;
-      const continueChain = buffered && finished.stage < finished.combo.steps;
       active = null;
-      buffered = false;
+      queuedClicks.length = 0;
       if (finished.stage >= finished.combo.steps) {
         chain = null;
         blockedUntil = Math.max(blockedUntil, endsAt + recoveryTime(finished));
       } else {
         chain = { comboId: finished.comboId, stage: finished.stage, endedAt: endsAt };
-        if (continueChain) start(finished.combo, finished.stage + 1, endsAt);
       }
     }
     if (chain && clock > chain.endedAt + .65) chain = null;
@@ -161,15 +171,16 @@ export function createCombat({ gadgets = [], progress = createProgress() } = {})
     click(time) {
       advance(time);
       if (active) {
-        // One buffered press advances a learned chain; finishers must recover first.
-        if (buffered || active.stage >= active.combo.steps) return false;
-        buffered = true;
+        // One press per remaining learned move, with no automatic extra loop.
+        if (queuedClicks.length >= active.combo.steps - active.stage) return false;
+        queuedClicks.push(clock);
+        advance(clock);
         return true;
       }
       if (clock < blockedUntil) return false;
       const combo = selectedCombo();
       const stage = chain?.comboId === combo.id && chain.stage < combo.steps ? chain.stage + 1 : 1;
-      start(combo, stage, clock);
+      start(combo, stage, clock, stage > 1);
       return true;
     },
     tick(time) {
@@ -179,7 +190,7 @@ export function createCombat({ gadgets = [], progress = createProgress() } = {})
     cancel() {
       if (active) blockedUntil = Math.max(blockedUntil, active.startedAt + active.duration + recoveryTime(active));
       active = null;
-      buffered = false;
+      queuedClicks.length = 0;
       chain = null;
       pendingStrikes.length = 0;
     },

@@ -232,14 +232,18 @@ try {
     const forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) - joystick.y;
     const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + joystick.x;
     const sprinting = !frame.attack && (keys.has('ShiftLeft') || keys.has('ShiftRight') || (isTouch && Math.hypot(joystick.x, joystick.y) > .92));
-    // Commit weight during contact; release movement as the fighter recovers.
+    const kick = frame.attack?.move === 'front-kick' || frame.attack?.move === 'roundhouse';
+    // Keep punches mobile; only a kick's brief contact plants the supporting foot.
+    const contact = frame.attack ? THREE.MathUtils.smoothstep(frame.attack.progress, .22, .36)
+      * (1 - THREE.MathUtils.smoothstep(frame.attack.progress, .52, .68)) : 0;
+    const recovery = frame.attack ? THREE.MathUtils.smoothstep(frame.attack.progress, .65, 1) : 0;
     const movementWeight = frame.attack && player.grounded
-      ? .2 * (1 - THREE.MathUtils.smoothstep(frame.attack.progress, 0, .22))
-        + THREE.MathUtils.smoothstep(frame.attack.progress, .62, 1)
+      ? (kick ? .4 * (1 - contact) : .58 - contact * .28) + recovery * (kick ? .6 : .42)
       : 1;
+    const inputLength = Math.max(1, Math.hypot(forward, right));
     const input = {
-      x: (Math.cos(yaw) * right - Math.sin(yaw) * forward) * movementWeight,
-      z: (-Math.sin(yaw) * right - Math.cos(yaw) * forward) * movementWeight,
+      x: (Math.cos(yaw) * right - Math.sin(yaw) * forward) * movementWeight / inputLength,
+      z: (-Math.sin(yaw) * right - Math.cos(yaw) * forward) * movementWeight / inputLength,
       jump: keys.has('Space') || touchJump,
       sprint: sprinting,
     };
@@ -250,11 +254,12 @@ try {
         facingAttackId = frame.attack.id;
         attackFacing = yaw;
       }
-      // Turning belongs to the windup, so the strike never swivels on planted feet.
+      // Re-aim during windup and recovery; hold the brief contact pose steady.
       if (firstPerson) avatarYaw = yaw;
-      else if (frame.attack.progress < .32) {
+      else if (frame.attack.progress < .36 || frame.attack.progress > .56) {
+        attackFacing = yaw;
         const delta = Math.atan2(Math.sin(attackFacing - avatarYaw), Math.cos(attackFacing - avatarYaw));
-        avatarYaw += delta * (1 - Math.exp(-26 * simulationDt));
+        avatarYaw += delta * (1 - Math.exp(-48 * simulationDt));
       }
     }
     else if (Math.hypot(input.x, input.z) > .05) {
@@ -264,9 +269,9 @@ try {
     }
     avatar.group.rotation.y = avatarYaw;
     for (const strike of frame.strikes) {
-      const landed = combatWorld.strike({ ...strike, x: player.x, y: player.y, z: player.z, yaw: avatarYaw, strikeHeight: avatar.eyeHeight * .85 });
+      const landed = combatWorld.strike({ ...strike, x: player.x, y: player.y, z: player.z, yaw: avatarYaw, strikeHeight: strike.strikeHeight ?? avatar.eyeHeight * .85 });
       if (!landed) continue;
-      impactPause = Math.max(impactPause, strike.stage >= 3 ? .045 : .028);
+      impactPause = Math.max(impactPause, strike.stage >= 4 ? .012 : strike.stage >= 3 ? .008 : .004);
       const previouslyReady = new Set(COMBOS.filter(combo => getComboStatus(progress, combo.id).available).map(combo => combo.id));
       registerHit(progress, strike.kind);
       saveProgress(); ui.refresh();

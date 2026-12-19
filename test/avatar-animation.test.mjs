@@ -10,7 +10,7 @@ import { createCombat, createProgress, learnCombo } from '../server/level-game/c
 const avatarPath = new URL('../server/level-game/avatar.mjs', import.meta.url);
 const source = (await readFile(avatarPath, 'utf8'))
   .replace("'./three.module.js'", JSON.stringify(import.meta.resolve('three')))
-  .replace("'./attack-motion.mjs'", JSON.stringify(new URL('../server/level-game/attack-motion.mjs', import.meta.url).href));
+  .replace(/'\.\/(attack-motion|sasuke|costume)\.mjs'/g, (_, name) => JSON.stringify(new URL(`../server/level-game/${name}.mjs`, import.meta.url).href));
 const { createAvatar } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const point = (avatar, name) => avatar.group.getObjectByName(name).getWorldPosition(new THREE.Vector3());
 function settle(avatar, kind, stage) {

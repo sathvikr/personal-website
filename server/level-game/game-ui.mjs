@@ -3,11 +3,14 @@ import { COMBOS, getComboStatus, learnCombo, selectCombo } from './combat.mjs';
 export function createGameUI({ progress, combat, gadgets, onChange, onMenuChange }) {
   const dialog = document.querySelector('#scrolls-dialog');
   const openButton = document.querySelector('#scrolls');
+  const scrollsLabel = document.querySelector('#scrolls-label');
   const cards = document.querySelector('#scroll-list');
   const gadgetSelect = document.querySelector('#gadget-select');
   const message = document.querySelector('#combat-message');
   const equipment = document.querySelector('#equipment-name');
   const chain = document.querySelector('#combo-name');
+  const attackLabel = document.querySelector('#attack-chain');
+  const touch = matchMedia('(pointer: coarse)').matches;
   let lastAttackLabel = '';
   let messageUntil = 0;
 
@@ -35,7 +38,7 @@ export function createGameUI({ progress, combat, gadgets, onChange, onMenuChange
       const status = getComboStatus(progress, combo.id);
       return !status.learned && status.available;
     }).length;
-    openButton.textContent = ready ? `Scrolls · ${ready}` : 'Scrolls';
+    scrollsLabel.textContent = ready ? `Scrolls · ${ready}` : 'Scrolls';
     document.querySelector('#scroll-progress').textContent = `${progress.hits} hits · ${progress.weaponHits} with the kunai`;
     if (!dialog.open) return;
     cards.replaceChildren();
@@ -44,7 +47,7 @@ export function createGameUI({ progress, combat, gadgets, onChange, onMenuChange
       const weapon = combo.kind === 'kunai';
       const selected = (weapon ? progress.selectedWeaponCombo : progress.selectedCombo) === combo.id;
       const card = document.createElement('article');
-      card.className = `scroll-card ${status.learned ? 'learned' : 'locked'}`;
+      card.className = `scroll-card ${status.learned ? 'learned' : status.available ? 'ready' : 'locked'}${selected ? ' selected' : ''}`;
       const header = document.createElement('div');
       header.className = 'scroll-heading';
       const title = document.createElement('h3');
@@ -55,8 +58,9 @@ export function createGameUI({ progress, combat, gadgets, onChange, onMenuChange
       header.append(title, badge);
       const inputs = document.createElement('p');
       inputs.className = 'scroll-input';
-      inputs.textContent = `Click × ${combo.steps} · ${weapon ? 'kunai equipped' : 'unarmed'}`;
+      inputs.textContent = `${touch ? 'Tap' : 'Click'} × ${combo.steps} · ${weapon ? 'kunai' : 'unarmed'}`;
       const description = document.createElement('p');
+      description.className = 'scroll-description';
       description.textContent = combo.description;
       const requirement = document.createElement('p');
       requirement.className = 'scroll-requirement';
@@ -67,7 +71,7 @@ export function createGameUI({ progress, combat, gadgets, onChange, onMenuChange
       button.type = 'button';
       button.textContent = status.learned ? (selected ? 'Selected' : 'Use combo') : 'Learn';
       button.disabled = status.learned ? selected : !status.available;
-      button.setAttribute('aria-label', `${status.learned ? 'Use' : 'Learn'} ${combo.name}`);
+      button.setAttribute('aria-label', `${selected ? 'Selected' : status.learned ? 'Use' : 'Learn'} ${combo.name}`);
       button.addEventListener('click', () => {
         const changed = status.learned ? selectCombo(progress, combo.id) : learnCombo(progress, combo.id);
         if (!changed) return;
@@ -130,7 +134,19 @@ export function createGameUI({ progress, combat, gadgets, onChange, onMenuChange
     update(attack) {
       const label = attack?.label || '';
       if (label !== lastAttackLabel) {
-        document.querySelector('#attack-chain').textContent = label;
+        attackLabel.textContent = label;
+        const combo = attack && COMBOS.find(combo => combo.id === attack.comboId);
+        if (combo?.steps > 1) {
+          const path = document.createElement('span');
+          path.id = 'combo-path';
+          path.setAttribute('aria-hidden', 'true');
+          for (let step = 1; step <= combo.steps; step++) {
+            const mark = document.createElement('i');
+            if (step <= attack.stage) mark.className = 'active';
+            path.append(mark);
+          }
+          attackLabel.append(path);
+        }
         lastAttackLabel = label;
       }
       if (performance.now() > messageUntil && message.textContent) message.textContent = '';

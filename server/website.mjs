@@ -10,7 +10,7 @@ import serveHandler from 'serve-handler';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const derive = promisify(scrypt);
 const gameAssets = new Map([
-  ...['game.mjs', 'world.mjs', 'avatar.mjs', 'attack-motion.mjs', 'physics.mjs', 'camera.mjs', 'combat.mjs', 'combat-world.mjs', 'hit-detection.mjs', 'game-ui.mjs'].map(name => ['/level/assets/' + name, path.join(root, 'server/level-game', name)]),
+  ...['game.mjs', 'world.mjs', 'avatar.mjs', 'sasuke.mjs', 'costume.mjs', 'art.mjs', 'attack-motion.mjs', 'physics.mjs', 'camera.mjs', 'combat.mjs', 'combat-world.mjs', 'hit-detection.mjs', 'game-ui.mjs'].map(name => ['/level/assets/' + name, path.join(root, 'server/level-game', name)]),
   ...['three.module.js', 'three.core.js'].map(name => ['/level/assets/' + name, path.join(root, 'node_modules/three/build', name)]),
 ]);
 const sessionLifetime = 8 * 60 * 60 * 1000;

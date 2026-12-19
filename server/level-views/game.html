@@ -6,77 +6,207 @@
   <meta name="robots" content="noindex, nofollow, noarchive">
   <title>Level</title>
   <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #b6d1dd; color: white; font: 13px/1.5 system-ui, sans-serif; }
-    #world { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
-    #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #c8d9df; color: #263a44; font: 16px Georgia, serif; z-index: 5; }
-    #loading[hidden] { display: none; }
-    #actions { position: fixed; top: 18px; right: 18px; display: flex; gap: 8px; align-items: center; }
-    button { color: #fff; background: #15213bd9; border: 1px solid #ffffff45; border-radius: 4px; padding: 7px 12px; font: inherit; cursor: pointer; backdrop-filter: blur(8px); }
-    button:hover, button:focus-visible { background: #19335a; border-color: #8eeadf; outline-color: #fff; }
-    form { margin: 0; }
-    #hint { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 6px 13px; color: #fff; text-shadow: 0 1px 5px #0009; pointer-events: none; }
-    #controls { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); text-align: center; background: #17252f80; padding: 8px 15px; border: 1px solid #ffffff22; border-radius: 4px; backdrop-filter: blur(8px); user-select: none; pointer-events: none; }
-    #controls b { color: #fff; font-weight: 650; } #controls span { color: #e7ecef; margin-right: 12px; } #controls span:last-child { margin: 0; }
-    #reticle { position: fixed; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: white; box-shadow: 0 0 2px #000; display: none; pointer-events: none; }
-    body.first-person #reticle { display: block; }
-    #combat-hud { position: fixed; top: 18px; left: 18px; display: grid; gap: 2px; padding: 9px 15px; max-width: 260px; background: #15213bd9; border-left: 3px solid #5fedd2; border-radius: 2px 5px 5px 2px; backdrop-filter: blur(8px); pointer-events: none; }
-    #equipment-name { font-size: 15px; } #gadget-hint { color: #d1daec; font-size: 11px; } #combo-name { color: #78f1df; font-weight: 600; font-size: 12px; }
-    #attack-chain { position: fixed; bottom: 106px; left: 50%; transform: translateX(-50%); font-weight: 700; color: white; text-shadow: 0 1px 4px #000; pointer-events: none; }
-    #combat-message { position: fixed; bottom: 78px; left: 50%; transform: translateX(-50%); width: min(90%, 550px); text-align: center; color: #fff5d9; text-shadow: 0 1px 6px #000; pointer-events: none; }
-    #scrolls-dialog { width: min(740px, calc(100% - 24px)); max-height: 84vh; color: #293b40; background: #f1eadb; border: 1px solid #baaa87; border-radius: 10px; padding: 22px; box-shadow: 0 18px 90px #0007; }
-    #scrolls-dialog::backdrop { background: #13222ba6; backdrop-filter: blur(4px); }
-    .scroll-toolbar, .scroll-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .scroll-toolbar h2 { margin: 0; font: 26px Georgia, serif; } #close-scrolls { background: #34454c; }
-    .scroll-intro { margin: 10px 0; color: #526166; } #scroll-progress { font-weight: 650; }
-    #scroll-list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
-    .scroll-card { background: #fffaf0; border: 1px solid #cfc4ad; border-left: 4px solid #a59a84; border-radius: 5px; padding: 14px; }
-    .scroll-card.learned { border-left-color: #078883; } .scroll-card h3 { margin: 0; font-size: 14px; }
-    .scroll-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
-    .scroll-card p { margin: 8px 0; font-size: 12px; } .scroll-input { color: #48707a; font-weight: 600; }
-    .scroll-state { font-size: 10px; white-space: nowrap; color: #6a675e; } .scroll-requirement { color: #746e61; }
-    .scroll-card button { background: #3b626d; width: 100%; margin-top: 5px; } .scroll-card button:disabled { background: #ded8cb; color: #777267; cursor: default; }
-    .gadget-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #cec4af; }
-    #gadget-select { font: inherit; color: #263c43; background: #fffaf0; padding: 6px 10px; border: 1px solid #b8af9d; border-radius: 4px; max-width: 55%; }
-    #save-status { color: #756f63; font-size: 11px; margin-bottom: 0; }
-    #joystick, #touch-jump, #touch-attack, #touch-gadget { display: none; }
-    @media (pointer: coarse) {
-      #controls { display: none; }
-      #hint { top: 64px; font-size: 12px; width: 95%; text-align: center; }
-      #combat-hud { top: 105px; left: 12px; font-size: 11px; padding: 7px 10px; }
-      #combat-message { bottom: 180px; font-size: 12px; }
-      #attack-chain { bottom: 155px; }
-      #joystick { display: block; position: fixed; bottom: 30px; left: 25px; width: 120px; height: 120px; border-radius: 50%; border: 1px solid #ffffff80; background: #17252f30; touch-action: none; }
-      #stick { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: #ffffff88; border: 1px solid #fff; pointer-events: none; }
-      #touch-jump, #touch-attack, #touch-gadget { display: block; position: fixed; width: 66px; height: 66px; border-radius: 50%; touch-action: none; padding: 4px; font-size: 12px; }
-      #touch-jump { bottom: 28px; right: 22px; } #touch-attack { bottom: 104px; right: 22px; background: #006c72e0; } #touch-gadget { bottom: 64px; right: 98px; }
+    :root {
+      --ink: #161e36;
+      --paper: #fff6da;
+      --gold: #ffd880;
+      --brush: polygon(2% 5%, 44% 1%, 84% 3%, 100% 0, 98% 22%, 99% 26%, 96% 82%, 98% 85%, 93% 96%, 22% 100%, 0 96%, 2% 71%, 0 73%);
+      --inset: clamp(10px, 1.6vw, 24px);
     }
-    @media (max-width: 700px) and (pointer: fine) { #controls { font-size: 11px; padding: 6px 8px; } #controls span { margin-right: 6px; } #hint { top: 64px; } }
-    @media (max-width: 520px) { #scroll-list { grid-template-columns: 1fr; } #scrolls-dialog { padding: 16px; } #actions { top: 12px; right: 12px; } #actions button { font-size: 12px; padding: 6px 9px; } #combat-hud { top: 105px; left: 12px; padding: 7px 10px; } #hint { top: 55px; width: 95%; text-align: center; font-size: 12px; } }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #b6d1dd; color: white; font: 13px/1.45 system-ui, sans-serif; }
+    #world { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; background: var(--ink); color: var(--paper); font: italic 20px Georgia, serif; z-index: 5; }
+    #loading[hidden] { display: none; }
+    button, select { font: inherit; cursor: pointer; }
+    button { border: 0; background: var(--ink); color: var(--paper); font-weight: 650; padding: 8px 14px; }
+    button:hover:enabled, button:focus-visible { background: #394d79; color: white; }
+    button:focus-visible, select:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
+    form { margin: 0; }
+    #actions, #combat-hud { position: fixed; top: var(--inset); filter: drop-shadow(0 2px 2px #0c102a55); }
+    #actions { right: var(--inset); display: flex; align-items: center; gap: 4px; }
+    #actions button { background-color: #121c35f2; clip-path: polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%); min-height: 38px; padding-inline: 18px; white-space: nowrap; }
+    #actions #scrolls { background: var(--gold); color: var(--ink); display: flex; align-items: center; gap: 7px; font: bold italic 16px Georgia, serif; }
+    #actions button:hover, #actions button:focus-visible { color: var(--gold); background: #334771; }
+    #actions #scrolls:hover, #actions #scrolls:focus-visible { background: var(--paper); }
+    #combat-hud {
+      left: var(--inset); display: grid; grid-template-columns: 65px 1fr; column-gap: 10px;
+      align-items: center; pointer-events: none; user-select: none; padding: 6px 29px 8px 0;
+      width: 272px; isolation: isolate;
+    }
+    #combat-hud::before {
+      content: ""; position: absolute; inset: 0 0 0 18px; z-index: -1;
+      background: linear-gradient(99deg, #10182e 30%, #202f55f7 78%, #202f55a8);
+      clip-path: polygon(6% 7%, 48% 1%, 89% 3%, 94% 0, 90% 7%, 100% 5%, 94% 16%, 98% 16%, 91% 45%, 99% 42%, 92% 51%, 94% 65%, 91% 90%, 97% 89%, 88% 96%, 69% 95%, 12% 100%, 0 83%);
+    }
+    .crest { width: 100%; grid-row: 1 / 4; transform: rotate(-9deg); }
+    #fighter-name {
+      font: bold italic 24px/1.18 Georgia, serif; color: var(--paper);
+      text-shadow: 1px 2px #070e26; letter-spacing: -.02em;
+    }
+    #fighter-name::after {
+      display: block; content: ""; height: 4px; margin: 0 0 3px -9px; width: 104%;
+      background: linear-gradient(90deg, #cb3430, #fc6a44 44%, #ffbc6f);
+      clip-path: polygon(0 42%,65% 0,100% 20%,80% 55%,94% 59%,36% 97%,1% 82%);
+    }
+    .loadout { display: flex; gap: 6px; align-items: center; white-space: nowrap; font-size: 12px; }
+    #equipment-name { color: var(--gold); }
+    #combo-name::before { content: "/"; font-style: italic; margin-right: 6px; color: #abb8d2; }
+    #gadget-hint { color: #dbe2f9; font-size: 11px; }
+    #reticle { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 5px; height: 5px; border-radius: 50%; background: white; box-shadow: 0 0 2px #000; display: none; pointer-events: none; }
+    body.first-person #reticle { display: block; }
+    #readout {
+      position: fixed; bottom: var(--inset); left: 50%; transform: translateX(-50%);
+      width: calc(100% - 20px); display: grid; justify-items: center; gap: 7px;
+      text-align: center; pointer-events: none; user-select: none;
+    }
+    #readout > :empty, #combo-path:empty { display: none; }
+    #hint { color: #fff; font-size: 12px; text-shadow: 0 1px 3px #050e23, 0 0 5px #050e23; }
+    #combat-message { font-size: 13px; padding: 6px 22px; background: #131d37d9; clip-path: var(--brush); color: var(--paper); }
+    #attack-chain { font: bold italic 20px Georgia, serif; color: var(--paper); text-shadow: 0 2px #0b1634, 0 0 5px #07112b, 0 0 10px #07112b; }
+    #combo-path { display: flex; justify-content: center; gap: 4px; transform: skewX(-24deg); margin-top: 4px; }
+    #combo-path i { width: 19px; height: 5px; background: #1b2544; box-shadow: 0 0 0 1px #fff2; }
+    #combo-path .active { background: var(--gold); box-shadow: 0 0 0 1px #422311, 0 0 7px #ff9439; }
+    #controls {
+      display: flex; justify-content: center; flex-wrap: wrap; align-items: center;
+      gap: 4px 15px; padding: 10px 24px; color: #ecf0ff; font-size: 12px;
+      background: linear-gradient(102deg, #101931e6, #1c2948f2, #101931e6);
+      clip-path: polygon(8px 2%, 97% 0, 100% 7%, calc(100% - 8px) 100%, 2% 98%, 0 91%);
+    }
+    #controls span { white-space: nowrap; }
+    #controls b { color: var(--gold); margin-right: 2px; }
+    #scrolls-dialog {
+      width: min(710px, calc(100% - 24px)); max-height: 88vh; padding: 0;
+      color: var(--ink); background: linear-gradient(106deg, #f3e7c9, #fff8e6 50%, #f1e4c7);
+      border: 2px solid #17203a; box-shadow: 0 16px 50px #05091f7a;
+      scrollbar-color: #8a7e6b #e9ddc2; scrollbar-width: thin; overscroll-behavior: contain;
+    }
+    #scrolls-dialog::backdrop { background: #0f183a99; backdrop-filter: blur(4px); }
+    .scroll-toolbar, .scroll-heading, .gadget-row { display: flex; align-items: center; gap: 10px; }
+    .scroll-toolbar {
+      position: sticky; z-index: 1; top: 0; padding: 10px 20px; color: var(--paper);
+      background: linear-gradient(112deg, var(--ink) 17%, #29385a 17.2%, #1d2b4d 85%);
+      border-bottom: 3px solid #b43f31;
+    }
+    .scroll-toolbar h2 { margin: 0; font: bold italic 26px Georgia, serif; }
+    #scroll-progress { margin: 0 0 0 auto; color: var(--gold); font-size: 12px; }
+    #close-scrolls { padding: 6px 12px; color: var(--ink); background: var(--paper); clip-path: var(--brush); }
+    #close-scrolls:hover, #close-scrolls:focus-visible { background: var(--gold); }
+    .scroll-intro { margin: 13px 20px; color: #4f4850; }
+    #scroll-list { margin: 0 16px; border-top: 1px solid #b7a98d; }
+    .scroll-card {
+      display: grid; grid-template-columns: minmax(0, 1fr) 165px 100px;
+      gap: 3px 12px; padding: 9px 5px; align-items: center;
+      border-bottom: 1px solid #b7a98d;
+    }
+    .scroll-card.selected { background: linear-gradient(90deg, #ffcf6955, #ffdd8d00 78%); box-shadow: inset 3px 0 #bc3a2e; }
+    .scroll-heading { grid-area: 1 / 1 / 2 / 2; padding-left: 6px; }
+    .scroll-card h3 { margin: 0; font: bold italic 18px Georgia, serif; }
+    .scroll-state { font-size: 10px; font-weight: 700; color: #756351; }
+    .learned .scroll-state { color: #245d63; }
+    .ready .scroll-state { color: #ad3726; }
+    .scroll-card p { margin: 0; font-size: 12px; }
+    .scroll-description { grid-area: 2 / 1 / 3 / 2; padding-left: 6px; color: #484451; }
+    .scroll-input { grid-area: 1 / 2 / 2 / 3; font-weight: 650; align-self: end; }
+    .scroll-requirement { grid-area: 2 / 2 / 3 / 3; color: #67574b; align-self: start; }
+    .scroll-card button { grid-area: 1 / 3 / 3 / 4; clip-path: var(--brush); font-size: 12px; }
+    .ready button { background: #a83226; }
+    .scroll-card button:disabled { background: #e1d4ba; color: #645747; cursor: default; }
+    .selected button:disabled { background: #29395c; color: var(--gold); }
+    .gadget-row { padding: 12px 20px 0; font-size: 12px; flex-wrap: wrap; }
+    .gadget-row label { font-weight: 650; }
+    #gadget-select { font: inherit; color: var(--ink); background: #fffaf0; padding: 6px 10px; border: 1px solid #b8af9d; max-width: 55%; }
+    #save-status { color: #67574b; font-size: 11px; margin: 5px 20px 13px; }
+    #joystick, #touch-jump, #touch-attack, #touch-gadget { display: none; }
+    @media (max-width: 820px) {
+      #controls { gap: 4px 10px; font-size: 11px; padding: 8px 13px; }
+      #actions button { padding-inline: 14px; font-size: 12px; }
+      #combat-hud { grid-template-columns: 53px 1fr; column-gap: 7px; width: 239px; }
+      #fighter-name { font-size: 21px; }
+      .loadout { font-size: 11px; }
+    }
+    @media (max-width: 610px) {
+      .scroll-toolbar { flex-wrap: wrap; gap: 2px; justify-content: space-between; padding: 8px 14px; }
+      #scroll-progress { order: 1; width: 100%; }
+      .scroll-intro { margin: 9px 14px; font-size: 12px; }
+      #scroll-list { margin: 0 9px; }
+      .scroll-card { grid-template-columns: minmax(0,1fr) 82px; gap: 3px; }
+      .scroll-heading { grid-column: 1 / -1; }
+      .scroll-input { grid-area: 2 / 1; padding-left: 6px; }
+      .scroll-description { grid-area: 3 / 1; }
+      .scroll-requirement { grid-area: 4 / 1 / 5 / -1; padding-left: 6px; }
+      .scroll-card button { grid-area: 2 / 2 / 4 / 3; padding: 9px 4px; }
+      .gadget-row { padding-inline: 14px; }
+      #save-status { margin-inline: 14px; }
+    }
+    @media (max-width: 560px) {
+      #combat-hud { grid-template-columns: 42px 1fr; width: 208px; column-gap: 5px; padding-right: 18px; }
+      #fighter-name { font-size: 18px; }
+      .loadout { gap: 4px; }
+      #actions { flex-wrap: wrap; justify-content: flex-end; width: calc(100% - 228px); }
+      #actions button { padding: 6px 11px; min-height: 33px; font-size: 11px; }
+      #actions #scrolls { font-size: 14px; }
+      #controls { gap: 3px 8px; }
+      #combat-message { padding: 5px 14px; font-size: 12px; }
+    }
+    @media (pointer: coarse) {
+      #controls, #gadget-hint, .gadget-row span { display: none; }
+      #combat-hud { grid-template-rows: auto auto 0; }
+      #readout { bottom: 182px; }
+      #joystick { display: block; position: fixed; bottom: 30px; left: 25px; width: 120px; height: 120px; border-radius: 50%; border: 1px solid #fff6d880; background: #17243b55; touch-action: none; }
+      #stick { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: #fff6d89e; border: 1px solid #fff; pointer-events: none; }
+      #touch-jump, #touch-attack, #touch-gadget { display: block; position: fixed; width: 66px; height: 66px; border-radius: 50%; touch-action: none; padding: 4px; font-size: 12px; background: #17243bd4; color: var(--paper); border: 2px solid var(--paper); box-shadow: 0 1px 3px #09122599; }
+      #touch-jump { bottom: 28px; right: 22px; } #touch-attack { bottom: 104px; right: 22px; background: #9d3028ed; } #touch-gadget { bottom: 64px; right: 98px; }
+    }
+    @media (pointer: coarse) and (max-height: 580px) and (min-width: 530px) {
+      #readout { width: calc(100% - 350px); bottom: 15px; }
+      #combat-message { font-size: 12px; }
+    }
   </style>
 </head>
 <body>
   <canvas id="world" tabindex="0" aria-label="City game. W A S D to walk, mouse to look, click to attack, F to equip a gadget, C for scrolls, space to jump, shift to sprint, and V to switch camera."></canvas>
   <div id="loading" role="status">Loading…</div>
   <div id="actions">
-    <button id="scrolls" type="button" aria-haspopup="dialog">Scrolls</button>
+    <button id="scrolls" type="button" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 4h13a2 2 0 0 1 2 2v11M5 4a2 2 0 0 1 2 2v11a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3v-1H12v1a3 3 0 0 1-2 3M5 4a2 2 0 0 0-2 2v3h4M11 8h5m-5 4h4"/>
+      </svg>
+      <span id="scrolls-label">Scrolls</span>
+    </button>
     <button id="view" type="button" aria-label="Switch to first-person camera">First person</button>
     <form method="post" action="/level/logout"><button type="submit">Exit</button></form>
   </div>
-  <div id="combat-hud"><strong id="equipment-name">Unarmed</strong><span id="combo-name">Spark Jab</span><span id="gadget-hint">F · equip Kunai</span></div>
-  <div id="hint" role="status">Click to punch · mouse to look</div>
-  <div id="attack-chain" aria-live="off"></div>
-  <div id="combat-message" role="status"></div>
+  <div id="combat-hud">
+    <svg class="crest" viewBox="0 0 72 72" fill="none" aria-hidden="true">
+      <circle cx="36" cy="36" r="33" fill="#141e36" stroke="#0a1021" stroke-width="3"/>
+      <path d="M9 53A31.5 31.5 0 1 1 30 67M10 52A30 30 0 0 0 22 63" stroke="#ffd880" stroke-width="2.5"/>
+      <path d="M14 49Q2 16 35 8M22 59Q55 76 64 36" stroke="#fff9df" stroke-width=".95" opacity=".68"/>
+      <path d="M17 32a19 19 0 1 1 38 0c-12-4-26-4-38 0Z" fill="#f14c38"/>
+      <path d="M17.5 35.5c11-4 26-4 37 0C53 44 46 49 39 50v9h-6v-9c-7-1-14-6-15.5-14.5Z" fill="#fff9e8"/>
+    </svg>
+    <strong id="fighter-name">Kid Sasuke</strong>
+    <div class="loadout"><strong id="equipment-name">Unarmed</strong><span id="combo-name">Spark Jab</span></div>
+    <span id="gadget-hint">F · equip Kunai</span>
+  </div>
   <div id="reticle" aria-hidden="true"></div>
-  <div id="controls"><span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Click</b> attack / combo</span><span><b>F</b> gadget</span><span><b>C</b> scrolls</span><span><b>Space</b> jump</span><span><b>Shift</b> sprint</span><span><b>V</b> view</span><span><b>Esc</b> cursor</span></div>
+  <div id="readout">
+    <div id="attack-chain" aria-live="off"></div>
+    <div id="combat-message" role="status"></div>
+    <div id="hint" role="status">Click to attack · drag to look</div>
+    <div id="controls"><span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Click</b> attack / combo</span><span><b>F</b> gadget</span><span><b>C</b> scrolls</span><span><b>Space</b> jump</span><span><b>Shift</b> sprint</span><span><b>V</b> view</span><span><b>Esc</b> cursor</span></div>
+  </div>
   <div id="joystick" role="group" aria-label="Movement joystick"><span id="stick"></span></div>
   <button id="touch-jump" type="button">Jump</button>
   <button id="touch-attack" type="button">Attack</button>
   <button id="touch-gadget" type="button">Gadget</button>
   <dialog id="scrolls-dialog" aria-labelledby="scrolls-title">
-    <div class="scroll-toolbar"><h2 id="scrolls-title">Scrolls</h2><button id="close-scrolls" type="button" aria-label="Close scrolls">Close</button></div>
-    <p class="scroll-intro">Practice by the fountain to unlock scrolls. Choose a combo for each fighting style, then click once per strike.</p>
-    <p id="scroll-progress"></p>
+    <div class="scroll-toolbar">
+      <h2 id="scrolls-title">Scrolls</h2>
+      <p id="scroll-progress"></p>
+      <button id="close-scrolls" type="button" aria-label="Close scrolls">Close</button>
+    </div>
+    <p class="scroll-intro">Hit the targets by the fountain to unlock scrolls. Choose one combo per fighting style.</p>
     <div id="scroll-list"></div>
     <div class="gadget-row"><label for="gadget-select">Selected gadget</label><select id="gadget-select"></select><span>F to equip</span></div>
     <p id="save-status">Progress saves in this browser.</p>

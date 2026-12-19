@@ -1,4 +1,6 @@
 import * as THREE from './three.module.js';
+import { createHead } from './sasuke.mjs';
+import { createCostume } from './costume.mjs';
 import { ATTACK_POSE_FIELDS, createAttackPose, sampleAttackPose } from './attack-motion.mjs';
 
 // Join recent points along the moving edge. Sampling the rendered blade keeps
@@ -52,28 +54,22 @@ function createBladeTrail(root, blade) {
 /** A small, fully modeled fighter. Local forward is -Z; the origin is at the soles. */
 export function createAvatar() {
   const group = new THREE.Group();
-  group.name = 'Storm shinobi';
+  group.name = 'Kid Sasuke';
   const body = new THREE.Group();
   // Retain the joint spacing used by the attack clips and the city controller.
   body.scale.set(.66458, .60802, .66458);
   group.add(body);
 
   const material = (color, roughness = .86, metalness = 0) => new THREE.MeshStandardMaterial({
-    color, roughness, metalness, flatShading: true,
+    color, roughness, metalness,
   });
+  const firstPersonGroup = new THREE.Group();
+  firstPersonGroup.name = 'First person hands';
+  const {torso, arms, legs, beltMount, firstPersonHands} = createCostume(THREE, body, firstPersonGroup, material);
+  const {head, express} = createHead(THREE, torso, material);
   const ink = material(0x131b32);
-  const indigo = material(0x2d3d69);
-  const weave = material(0x485888);
-  const charcoal = material(0x252b42);
-  const teal = material(0x008c91);
-  const mint = material(0x4bf2dc);
+  const wrap = material(0x646c8a);
   const brass = material(0xffbb51, .44, .26);
-  const skin = material(0xe7a473);
-  const skinShade = material(0xbc7055);
-  const hair = material(0x414c66);
-  const silver = material(0xb5c9dd);
-  const frost = material(0xe3f5fa);
-  const bindings = material(0xc1c5c7);
   const steel = material(0x8499b7, .33, .38);
   const edge = material(0xe2fbff, .24, .26);
 
@@ -85,153 +81,11 @@ export function createAvatar() {
     parent.add(part);
     return part;
   }
-  function box(parent, mat, dimensions, position, rotation) {
-    const part = mesh(new THREE.BoxGeometry(...dimensions), mat, parent, ...position);
-    if (rotation) part.rotation.set(...rotation);
-    return part;
-  }
-  function pivot(parent, x, y, z = 0) {
-    const joint = new THREE.Group();
-    joint.position.set(x, y, z);
-    parent.add(joint);
-    return joint;
-  }
-  function plate(parent, mat, points, z) {
-    const shape = new THREE.Shape();
-    points.forEach(([x, y], i) => i ? shape.lineTo(x, y) : shape.moveTo(x, y));
-    shape.closePath();
-    const geometry = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.014, bevelEnabled: false, steps: 1,
-    });
-    return mesh(geometry, mat, parent, 0, 0, z);
-  }
-  // Short wrap jacket with one overlapping lapel and a raised shoulder guard.
-  const torso = pivot(body, 0, .97);
-  plate(torso, indigo, [
-    [-.21, 0], [.21, 0], [.27, .30], [.25, .39],
-    [.16, .43], [-.16, .43], [-.25, .39], [-.27, .30],
-  ], -.165).scale.z = 23;
-  plate(torso, ink, [[-.18,.415],[.195,.415],[-.092,.096]], -.182);
-  plate(torso, weave, [[.18,.39],[.26,.30],[.205,.02],[-.127,.02]], -.195);
-  box(torso, teal, [.034,.475,.019], [.028,.217,-.202], [0,0,-.685]);
-  box(torso, brass, [.075,.075,.021], [.135,.34,-.213], [0,0,Math.PI/4]);
-  box(body, charcoal, [.435,.20,.29], [0,.89,0]);
-  box(body, ink, [.475,.116,.342], [0,.965,0]);
-  box(body, teal, [.48,.045,.35], [0,.979,0], [0,0,.064]);
-  box(body, brass, [.106,.078,.026], [-.06,.965,-.182]);
-  box(body, ink, [.066,.041,.01], [-.06,.965,-.20]);
-
-  // Split lightning emblem on the back, framed by the scarf and utility belt.
-  plate(torso, ink, [[0,.038],[.168,.23],[0,.407],[-.168,.23]], .16);
-  plate(torso, mint, [[-.127,.23],[0,.362],[-.045,.23],[.041,.23],[-.016,.178],[-.08,.178]], .176);
-  plate(torso, brass, [[.127,.23],[0,.088],[.043,.212],[-.038,.212],[.018,.272],[.084,.272]], .192);
-  box(torso, teal, [.443,.109,.41], [0,.45,.005], [0,0,.064]);
-  box(torso, mint, [.445,.018,.412], [0,.42,.003], [0,0,-.07]);
-  const scarf = pivot(torso,-.165,.464,.183);
-  const fringe = pivot(scarf,0,-.303,0);
-  box(scarf, teal, [.112,.32,.036], [0,-.152,0]);
-  plate(fringe, teal, [[-.056,.01],[.056,.01],[.056,-.32],[0,-.25],[-.056,-.36]], -.008);
-  box(fringe, mint, [.114,.032,.02], [0,-.203,0]);
-  box(fringe, brass, [.114,.017,.02], [0,-.158,0]);
-
-  const head = pivot(torso, 0, .48);
-  box(head, skinShade, [.16,.14,.17], [0,0,0]);
-  box(head, skin, [.372,.316,.304], [0,.195,-.008]);
-  for (const side of [-1, 1]) {
-    box(head, skinShade, [.056,.092,.075], [side*.198,.163,0]);
-    box(head, frost, [.118,.052,.014], [side*.09,.202,-.166], [0,0,side*.12]);
-    box(head, ink, [.051,.054,.012], [side*.075,.202,-.176]);
-    box(head, brass, [.021,.032,.008], [side*.072,.198,-.184]);
-    box(head, ink, [.14,.025,.019], [side*.084,.242,-.179], [0,0,side*.22]);
-  }
-  box(head, ink, [.394,.121,.335], [0,.081,-.012]);
-  plate(head, charcoal, [[-.194,.145],[0,.181],[.194,.145],[.152,.054],[0,.015],[-.15,.054]], -.198);
-  for (let i=0; i<2; i++) box(head, teal, [.013,.057,.01], [.101+i*.034,.1,-.202], [0,0,-.5]);
-
-  // Close-cropped sides and a swept silver crest, with a single dyed forelock.
-  box(head, hair, [.394,.15,.357], [0,.33,.006]);
-  box(head, hair, [.389,.163,.088], [0,.217,.146]);
-  box(head, silver, [.414,.116,.376], [0,.384,.004], [.025,0,.078]);
-  function lock(base, tip, width, mat) {
-    const start = new THREE.Vector3(...base);
-    const end = new THREE.Vector3(...tip);
-    const direction = end.clone().sub(start);
-    const part = mesh(new THREE.ConeGeometry(width, direction.length(), 4), mat, head);
-    part.position.copy(start.add(end).multiplyScalar(.5));
-    part.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-  }
-  lock([-.11,.358,.08],[-.25,.406,.277],.119,hair);
-  lock([.09,.34,.088],[.228,.31,.265],.127,hair);
-  lock([-.071,.391,.085],[.074,.512,.316],.14,silver);
-  lock([.116,.375,.089],[.262,.47,.246],.117,frost);
-  lock([-.156,.35,-.067],[-.263,.361,-.16],.105,silver);
-  lock([-.108,.401,-.05],[.152,.603,.025],.136,frost);
-  lock([.018,.409,-.067],[.305,.527,-.042],.13,silver);
-  lock([.122,.37,-.091],[.238,.204,-.192],.094,hair);
-  lock([-.135,.378,-.141],[-.02,.252,-.204],.09,teal);
-  lock([-.056,.396,-.153],[.158,.25,-.25],.089,silver);
-  lock([.103,.403,-.144],[.226,.302,-.207],.10,frost);
-
-  function glove(hand, side) {
-    box(hand, ink, [.166,.147,.184], [0,0,0]);
-    box(hand, weave, [.026,.109,.138], [side*.079,.012,.001]);
-    box(hand, skinShade, [.05,.075,.095], [-side*.088,.022,-.048]);
-    for (let i=-1; i<=1; i++) box(hand, skin, [.041,.054,.036], [i*.049,.015,-.09]);
-  }
-  const arms = [];
-  const legs = [];
-  for (const side of [-1, 1]) {
-    const arm = pivot(torso, side*.32, .34);
-    arm.rotation.z = side*.1;
-    box(arm, indigo, [.193,.221,.233], [0,-.062,0]);
-    box(arm, ink, [.17,.17,.181], [0,-.223,0]);
-    box(arm, teal, [.198,.029,.236], [0,-.15,0]);
-    if (side === -1) {
-      box(arm, weave, [.213,.101,.249], [0,.024,0], [0,0,.15]);
-      box(arm, brass, [.024,.053,.053], [-.11,.011,0], [Math.PI/4,0,0]);
-    }
-    const elbow = pivot(arm,0,-.30);
-    box(elbow, bindings, [.153,.252,.16], [0,-.112,-.008]);
-    for (let i=0; i<3; i++) {
-      box(elbow, frost, [.158,.035,.17], [0,-.052-i*.055,-.008], [.14,0,side*.1]);
-    }
-    box(elbow, ink, [.175,.082,.178], [0,-.209,-.008]);
-    box(elbow, teal, [.18,.022,.184], [0,-.209,-.008]);
-    const hand = pivot(elbow, 0, -.292, -.012);
-    hand.name = side === -1 ? 'Left fist' : 'Right fist';
-    glove(hand, side);
-    arms.push({ arm, elbow, hand, side, base: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()] });
-
-    const hip = pivot(body, side*.135, .86);
-    box(hip, charcoal, [.245,.35,.282], [side*.007,-.165,0]);
-    if (side === 1) {
-      box(hip, ink, [.258,.084,.293], [.01,-.19,0]);
-      box(hip, indigo, [.078,.186,.211], [.151,-.19,0]);
-      box(hip, weave, [.081,.066,.22], [.158,-.148,0]);
-      box(hip, brass, [.024,.032,.043], [.194,-.178,0]);
-    }
-    const knee = pivot(hip,0,-.355);
-    box(knee, ink, [.223,.173,.25], [0,-.055,0]);
-    box(knee, indigo, [.184,.125,.062], [0,-.04,-.115]);
-    box(knee, bindings, [.185,.285,.205], [0,-.245,0]);
-    for (let i=0; i<3; i++) box(knee, frost, [.193,.041,.213], [0,-.159-i*.063,0], [.13,0,side*.1]);
-    box(knee, ink, [.209,.092,.227], [0,-.351,0]);
-    const ankle = pivot(knee,0,-.385);
-    ankle.name = side === -1 ? 'Left foot' : 'Right foot';
-    box(ankle, ink, [.23,.135,.35], [0,-.0375,-.052]);
-    box(ankle, teal, [.235,.025,.355], [0,-.1075,-.052]);
-    box(ankle, indigo, [.233,.057,.108], [0,.012,-.116]);
-    legs.push({ hip, knee, ankle, side, base: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()] });
-  }
-
-  // A diamond-section blade with a contrasting bevel and an open pommel ring.
-  const beltMount = pivot(body, .15, 1.017, .231);
-  beltMount.rotation.z = 2.02;
-  box(body, ink, [.313,.143,.092], [-.055,.943,.194], [0,0,.45]);
+  // The same blade attaches to the belt mount or the palm.
   const kunai = new THREE.Group();
   kunai.name = 'Kunai';
   mesh(new THREE.CylinderGeometry(.032,.032,.254,8), ink, kunai);
-  for (const y of [-.092,.092]) mesh(new THREE.CylinderGeometry(.035,.035,.026,8), teal, kunai,0,y);
+  for (const y of [-.092,.092]) mesh(new THREE.CylinderGeometry(.035,.035,.026,8), wrap, kunai,0,y);
   mesh(new THREE.TorusGeometry(.056,.013,6,14), steel, kunai,0,-.172);
   mesh(new THREE.CylinderGeometry(.055,.043,.035,8), brass, kunai,0,.133);
   const blade = new THREE.BufferGeometry();
@@ -245,26 +99,6 @@ export function createAvatar() {
   mesh(blade,[steel,edge],kunai).rotation.y = -.32;
   const rightHand = arms[1].hand;
 
-  // Optional camera child: all coordinates are in camera space (forward is -Z).
-  const firstPersonGroup = new THREE.Group();
-  firstPersonGroup.name = 'First person hands';
-  const firstPersonHands = [];
-  for (const side of [-1, 1]) {
-    const hand = pivot(firstPersonGroup, side * 0.20, -0.24, -0.43);
-    const fist = pivot(hand,0,0,-.055);
-    fist.scale.setScalar(.71);
-    glove(fist,side);
-    const sleeve = pivot(hand,0,-.013,.006);
-    sleeve.rotation.x = .52;
-    box(sleeve, ink, [.118,.108,.109], [0,0,.048]);
-    box(sleeve, teal, [.124,.114,.022], [0,0,.057]);
-    box(sleeve, bindings, [.112,.103,.51], [0,0,.354]);
-    for (let i=0; i<4; i++) {
-      box(sleeve, frost, [.115,.107,.034], [0,0,.135+i*.055], [0,.08*side,0]);
-    }
-    box(sleeve, indigo, [.125,.126,.27], [0,0,.454]);
-    firstPersonHands.push({hand, side});
-  }
   const firstPersonKunai = kunai.clone(true);
   firstPersonKunai.name = 'First person Kunai';
   firstPersonKunai.scale.setScalar(.62);
@@ -341,7 +175,7 @@ export function createAvatar() {
   let previousTime;
   let phase = 0, motion = 0, airborne = 0, stance = 0;
   let lastAttackTime = -Infinity, attackId = null;
-  let scarfLag = 0, previousYaw = 0, run = 0;
+  let run = 0;
   function update({ time = 0, speed = 0, grounded = true, sprinting = false, verticalVelocity = 0, attack = null } = {}) {
     time = Number.isFinite(time) ? time : (previousTime ?? 0);
     speed = Number.isFinite(speed) ? Math.abs(speed) : 0;
@@ -384,32 +218,29 @@ export function createAvatar() {
     const bodyWeight = Math.max(planted, kickPose, equipped && validAttack ? stance : 0);
     const stride = motion * (sprinting ? .88 : .63) * (1 - airborne);
     const breath = Math.sin(time * 2.5);
+    const idle = (1-motion)*(1-stance)*(1-airborne);
     body.position.set(pose.shiftX * bodyWeight * body.scale.x,
       Math.abs(Math.cos(phase)) * motion * .023 * (1 - airborne) - pose.drop * bodyWeight * body.scale.y,
       pose.shiftZ * bodyWeight * body.scale.z);
-    body.rotation.y = pose.pelvisYaw * bodyWeight;
-    torso.position.y = .97 + breath * .004 * (1 - stance * .6);
+    body.rotation.y = pose.pelvisYaw * bodyWeight + idle*.12;
+    torso.position.y = .97 + breath * .008 * (1 - stance * .6);
     torso.rotation.set(
       THREE.MathUtils.lerp(-motion * .065 - run * .38 - airborne * .04, pose.torsoX, stance),
-      THREE.MathUtils.lerp(Math.sin(phase) * motion * .055 * (1 - airborne), pose.torsoY, stance),
+      THREE.MathUtils.lerp(Math.sin(phase) * motion * .055 * (1 - airborne) - idle*.17, pose.torsoY, stance),
       THREE.MathUtils.lerp(Math.cos(phase) * motion * .025 * (1 - airborne), pose.torsoZ, stance));
-    head.rotation.set(-torso.rotation.x * .60 + breath * .007, -torso.rotation.y * .95 - body.rotation.y * .90, -torso.rotation.z * .65);
-    // Upper cloth follows the shoulder. The lower fold lags on turns and streams back at speed.
-    const turn = dt > 0 ? (torso.rotation.y - previousYaw) / dt : 0;
-    previousYaw = torso.rotation.y;
-    scarfLag += (THREE.MathUtils.clamp(-turn * .022, -.35, .35) - scarfLag) * (1 - Math.exp(-dt * 8));
-    scarf.rotation.set(-.33 - motion * .64 - airborne * .2 + torso.rotation.x * -.45,
-      scarfLag + Math.sin(time * 2.6) * .085, -.47 + Math.sin(phase) * motion * .10);
-    fringe.rotation.set(-.17 + Math.sin(time * 4.1) * .13 + Math.sin(phase + .4) * motion * .2,
-      scarfLag * .8, .22 + Math.sin(time * 3) * .12);
+    head.rotation.set(-torso.rotation.x * .60 + breath * .007 + idle*.032,
+      -torso.rotation.y * .95 - body.rotation.y * .90 + idle*(.1+.035*Math.sin(time*1.23)),
+      -torso.rotation.z * .65 - idle*(.046+.018*breath));
+    express(time, validAttack || Boolean(equipped) || time - lastAttackTime < .85);
     body.updateMatrix();
     bodyInverse.copy(body.matrix).invert();
     for (const { hip, knee, ankle, side, base } of legs) {
       const cycle = phase + (side === 1 ? Math.PI : 0);
-      hip.rotation.set(Math.sin(cycle) * stride + airborne * (side === -1 ? .32 : -.22), 0, -side * airborne * .045);
+      hip.rotation.set(Math.sin(cycle) * stride + airborne * (side === -1 ? .32 : -.22)
+        + idle*(.065-side*.114), 0, side*(idle*.091-airborne*.045));
       knee.rotation.set(-Math.max(0, Math.cos(cycle)) * motion * (sprinting ? 1.05 : .70) * (1 - airborne)
-        - airborne * (side === -1 ? .68 : .38), 0, 0);
-      ankle.rotation.set(0, 0, 0);
+        - airborne * (side === -1 ? .68 : .38) - idle*.13, 0, 0);
+      ankle.rotation.set(idle*(.065+side*.114), -side*idle*.18, -side*idle*.091);
       const kickWeight = !equipped ? stance * pose[side === -1 ? 'leftKick' : 'rightKick'] : 0;
       const legWeight = Math.max(planted, kickWeight);
       if (legWeight > .001) {
@@ -433,10 +264,10 @@ export function createAvatar() {
     }
     for (const { arm, elbow, hand, side } of arms) {
       const cycle = phase + (side === 1 ? Math.PI : 0);
-      const swing = -Math.sin(cycle) * stride * .85 - airborne * .35;
+      const swing = -Math.sin(cycle) * stride * .85 - airborne * .35 - idle*(.08+side*.085);
       arm.rotation.set(THREE.MathUtils.lerp(swing, -.78 + .1 * Math.cos(cycle), run), 0,
         side * (.1 + run * .23 + breath * .009 + airborne * .16));
-      elbow.rotation.set(THREE.MathUtils.lerp(-.16 - motion * .35 - airborne * (verticalVelocity > 0 ? .60 : .30), .17, run), 0, 0);
+      elbow.rotation.set(THREE.MathUtils.lerp(.26*idle - motion * .35 + airborne * (verticalVelocity > 0 ? .60 : .30), .17, run), 0, 0);
       hand.rotation.set(0, 0, 0);
     }
     const armWeight = equipped ? Math.max(.95 - run * .66, stance) : stance;

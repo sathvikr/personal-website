@@ -135,7 +135,7 @@ test('concurrent submissions cannot exceed the password attempt limit', async t 
 
 test('game scripts and rendering library require a valid session', async t => {
   const { base, login } = await openServer(t);
-  const scripts = ['physics.mjs', 'combat.mjs', 'combat-world.mjs', 'attack-motion.mjs', 'hit-detection.mjs', 'game-ui.mjs'];
+  const scripts = ['physics.mjs', 'combat.mjs', 'combat-world.mjs', 'attack-motion.mjs', 'hit-detection.mjs', 'game-ui.mjs', 'art.mjs', 'sasuke.mjs', 'costume.mjs'];
   for (const name of scripts) assert.equal((await fetch(base + '/level/assets/' + name)).status, 401, name);
   const cookie = (await login()).headers.get('set-cookie').split(';')[0];
   for (const name of scripts) {
@@ -158,6 +158,7 @@ test('production default opens the playable game without the old dashboard confi
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(html, /<canvas[^>]+id="world"/);
+  assert.match(html, /Kid Sasuke/);
   assert.match(html, /F · equip Kunai/);
   assert.doesNotMatch(html, /Power Pole|Dragon Rush/);
   assert.match(html, /src="\/level\/assets\/game.mjs"/);

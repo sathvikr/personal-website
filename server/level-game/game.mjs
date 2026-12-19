@@ -1,8 +1,9 @@
 import * as THREE from './three.module.js';
+import { createArt } from './art.mjs';
 import { createWorld } from './world.mjs';
 import { createAvatar } from './avatar.mjs';
 import { createPlayer, stepPlayer } from './physics.mjs';
-import { orbitPosition } from './camera.mjs';
+import { createPracticeView, orbitPosition } from './camera.mjs';
 import { COMBOS, createCombat, createProgress, getComboStatus, registerHit } from './combat.mjs';
 import { createCombatWorld } from './combat-world.mjs';
 import { createGameUI } from './game-ui.mjs';
@@ -14,18 +15,14 @@ const viewButton = document.querySelector('#view');
 const isTouch = matchMedia('(pointer: coarse)').matches;
 
 try {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.4 : 1.75));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
-
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xb8d7e3);
-  scene.fog = new THREE.Fog(0xb8d7e3, 85, 250);
-  const camera = new THREE.PerspectiveCamera(64, 1, .08, 450);
+  scene.fog = new THREE.FogExp2(0xabcff4, .0075);
+  const camera = new THREE.PerspectiveCamera(52, 1, .08, 450);
   const ambient = new THREE.HemisphereLight(0xdceeff, 0x987c60, 2.1);
   ambient.layers.enable(1);
   scene.add(ambient);
@@ -48,6 +45,7 @@ try {
   avatar.firstPersonGroup.traverse(part => part.layers.set(1));
   avatar.firstPersonGroup.visible = false;
   scene.add(camera);
+  const art = createArt(renderer,scene,camera,avatar,isTouch);
   const player = createPlayer({ ...world.spawn, height: avatar.height, radius: .25 });
   const saveKey = 'level-combat-progress-v1';
   let saved = null, storageAvailable = true;
@@ -59,12 +57,14 @@ try {
   ));
   const keys = new Set();
   const joystick = { x: 0, y: 0 };
-  let yaw = 0, pitch = .21, distance = 3.45, firstPerson = false;
+  let yaw = 0, pitch = .102, distance = 3.36, firstPerson = false;
   let dragging = false, pointerTravel = 0, lastPointerX = 0, lastPointerY = 0, touchJump = false;
   let menuOpen = false;
-  let avatarYaw = 0, lastFrame = performance.now(), elapsed = 0;
+  // Start turned toward the player, then follow the first movement or strike.
+  let avatarYaw = Math.PI - .48, lastFrame = performance.now(), elapsed = 0;
   let facingAttackId = null, attackFacing = 0, impactPause = 0, attackedOnPress = false;
   const target = new THREE.Vector3();
+  const practiceView = createPracticeView();
   const desired = new THREE.Vector3();
   const direction = new THREE.Vector3();
   const hit = new THREE.Vector3();
@@ -104,6 +104,7 @@ try {
 
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
+    art.resize();
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
   };
@@ -113,6 +114,8 @@ try {
   const toggleView = () => {
     if (menuOpen) return;
     firstPerson = !firstPerson;
+    camera.fov = firstPerson ? 64 : 52;
+    camera.updateProjectionMatrix();
     document.body.classList.toggle('first-person', firstPerson);
     viewButton.textContent = firstPerson ? 'Third person' : 'First person';
     viewButton.setAttribute('aria-label', 'Switch to ' + (firstPerson ? 'third-person' : 'first-person') + ' camera');
@@ -138,6 +141,7 @@ try {
 
   const look = (x, y) => {
     if (menuOpen) return;
+    if (x || y) practiceView.cancel();
     yaw -= x * .0025;
     pitch = THREE.MathUtils.clamp(pitch + y * .0025, -.35, 1.05);
   };
@@ -178,7 +182,7 @@ try {
   document.addEventListener('pointerlockerror', fallbackHint);
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
-    distance = THREE.MathUtils.clamp(distance + event.deltaY * .005, 2.4, 10);
+    distance = THREE.MathUtils.clamp(distance + event.deltaY * .005, 2.1, 10);
   }, { passive: false });
   canvas.addEventListener('contextmenu', event => event.preventDefault());
 
@@ -270,6 +274,7 @@ try {
     for (const strike of frame.strikes) {
       const landed = combatWorld.strike({ ...strike, x: player.x, y: player.y, z: player.z, yaw: avatarYaw, strikeHeight: strike.strikeHeight ?? avatar.eyeHeight * .85 });
       if (!landed) continue;
+      practiceView.contact();
       impactPause = Math.max(impactPause, strike.stage >= 4 ? .012 : strike.stage >= 3 ? .008 : .004);
       const previouslyReady = new Set(COMBOS.filter(combo => getComboStatus(progress, combo.id).available).map(combo => combo.id));
       registerHit(progress, strike.kind);
@@ -281,6 +286,8 @@ try {
     ui.update(frame.attack);
     combatWorld.update(elapsed, simulationDt);
     world.update?.(elapsed, simulationDt);
+    const steering = forward || right || keys.has('ArrowLeft') || keys.has('ArrowRight') || !player.grounded;
+    const focus = practiceView.update(simulationDt, steering, firstPerson);
     target.set(player.x, player.y + avatar.focusHeight, player.z);
     avatar.firstPersonGroup.visible = firstPerson;
     if (firstPerson) {
@@ -289,33 +296,21 @@ try {
       camera.lookAt(desired);
       avatar.group.visible = false;
     } else {
-      const orbit = orbitPosition(target, yaw, pitch, distance);
+      const orbit = orbitPosition(target, yaw + focus*1.04, pitch + focus*.085, distance);
       desired.set(orbit.x, orbit.y, orbit.z);
       clipCamera(desired);
       camera.position.lerp(desired, 1 - Math.exp(-14 * dt));
       clipCamera(camera.position);
-      camera.lookAt(target);
       avatar.group.visible = camera.position.distanceTo(target) > .85;
+      // Offset the aim after clipping, so the ray never starts inside a target.
+      target.x -= Math.sin(yaw)*.34*focus;
+      target.z -= Math.cos(yaw)*.34*focus;
+      camera.lookAt(target);
     }
-    renderer.render(scene, camera);
-    if (firstPerson) {
-      // Keep the hands and gadget readable at contact, as a separate viewmodel
-      // depth layer. World geometry still occludes the third-person avatar.
-      const background = scene.background;
-      scene.background = null;
-      renderer.autoClear = false;
-      renderer.shadowMap.autoUpdate = false;
-      renderer.clearDepth();
-      camera.layers.set(1);
-      renderer.render(scene, camera);
-      camera.layers.set(0);
-      renderer.autoClear = true;
-      renderer.shadowMap.autoUpdate = true;
-      scene.background = background;
-    }
+    art.render(elapsed,firstPerson,player.grounded);
     requestAnimationFrame(render);
   };
-  camera.position.set(player.x, player.y + 3.2, player.z + distance);
+  camera.position.set(player.x, player.y + avatar.focusHeight + Math.sin(pitch)*distance, player.z + Math.cos(pitch)*distance);
   fallbackHint();
   loading.hidden = true;
   canvas.focus({ preventScroll: true });

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -8,6 +9,10 @@ import serveHandler from 'serve-handler';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const derive = promisify(scrypt);
+const gameAssets = new Map([
+  ...['game.mjs', 'world.mjs', 'avatar.mjs', 'physics.mjs', 'camera.mjs'].map(name => ['/level/assets/' + name, path.join(root, 'server/level-game', name)]),
+  ...['three.module.js', 'three.core.js'].map(name => ['/level/assets/' + name, path.join(root, 'node_modules/three/build', name)]),
+]);
 const sessionLifetime = 8 * 60 * 60 * 1000;
 const retryWindow = 15 * 60 * 1000;
 const publicPages = new Set(['/', '/index.html', '/books.html', '/notes.html', '/contact.html', '/styles.css']);
@@ -40,7 +45,7 @@ const sameOrigin = request => {
 
 export const createWebsiteServer = ({
   passwordHash = process.env.LEVEL_PASSWORD_HASH || '',
-  dashboardHtml = process.env.LEVEL_DASHBOARD_HTML || '',
+  dashboardHtml = readFileSync(path.join(root, 'server/level-views/game.html'), 'utf8'),
   secureCookies = true,
   now = Date.now,
 } = {}) => {
@@ -71,9 +76,13 @@ export const createWebsiteServer = ({
         response.setHeader('Cache-Control', 'private, no-store, max-age=0');
         response.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
         response.setHeader('Referrer-Policy', 'same-origin');
-        response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+        response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
         if (!configured) return send(503, 'This private page is temporarily unavailable.');
         for (const [id, expires] of sessions) if (expires <= now()) sessions.delete(id);
+        if (gameAssets.has(pathname) && (request.method === 'GET' || request.method === 'HEAD')) {
+          if (!sessions.has(sessionId(request))) return send(401, 'Authentication required');
+          return send(200, await readFile(gameAssets.get(pathname)), 'text/javascript; charset=utf-8');
+        }
         if (request.method === 'POST') {
           if (!sameOrigin(request)) return send(403, 'Request not allowed.');
           if (pathname === '/level/logout') {

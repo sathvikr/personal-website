@@ -132,3 +132,32 @@ test('concurrent submissions cannot exceed the password attempt limit', async t 
   assert.equal(statuses.filter(status => status === 303).length, 5);
   assert.equal(statuses.filter(status => status === 429).length, 4);
 });
+
+test('game scripts and rendering library require a valid session', async t => {
+  const { base, login } = await openServer(t);
+  const script = '/level/assets/physics.mjs';
+  assert.equal((await fetch(base + script)).status, 401);
+  const cookie = (await login()).headers.get('set-cookie').split(';')[0];
+  const module = await fetch(base + script, { headers: { cookie } });
+  assert.equal(module.status, 200);
+  assert.match(module.headers.get('content-type'), /javascript/);
+  assert.match(module.headers.get('cache-control'), /no-store/);
+  const library = await fetch(base + '/level/assets/three.module.js', { headers: { cookie } });
+  assert.equal(library.status, 200);
+  assert.equal((await fetch(base + '/level/assets/unknown.js', { headers: { cookie } })).status, 404);
+  const page = await fetch(base + '/level', {headers:{cookie}});
+  assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
+});
+
+test('production default opens the playable game without the old dashboard configuration', async t => {
+  const { base, login } = await openServer(t, { dashboardHtml: undefined });
+  const cookie = (await login()).headers.get('set-cookie').split(';')[0];
+  const page = await fetch(base + '/level', { headers: { cookie } });
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /<canvas[^>]+id="world"/);
+  assert.match(html, /src="\/level\/assets\/game.mjs"/);
+  for (const name of ['game.mjs','world.mjs','avatar.mjs','camera.mjs','three.core.js']) {
+    assert.equal((await fetch(base + '/level/assets/' + name, {headers:{cookie}})).status, 200, name);
+  }
+});

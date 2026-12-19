@@ -4,10 +4,11 @@
   "type": "module",
   "scripts": {
     "build": "node build/compile-notes.mjs",
-    "start": "serve . -l ${PORT:-3000}",
+    "start": "node server/start.mjs",
     "build:notes": "node build/compile-notes.mjs",
     "watch:notes": "chokidar \"content/notes/**/*.md\" -c \"node build/compile-notes.mjs\"",
-    "dev:notes": "node --watch build/compile-notes.mjs"
+    "dev:notes": "node --watch build/compile-notes.mjs",
+    "test": "node --test"
   },
   "devDependencies": {
     "chokidar-cli": "^3.0.0"
@@ -18,6 +19,7 @@
     "katex": "^0.16.10",
     "markdown-it": "^14.1.0",
     "markdown-it-texmath": "^1.0.0",
-    "serve": "^14.2.6"
+    "serve": "^14.2.6",
+    "serve-handler": "6.1.7"
   }
 }

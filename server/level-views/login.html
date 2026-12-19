@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="color-scheme" content="dark">
+  <title>Private training room</title>
+  <style>
+    :root { color-scheme: dark; --bg: #090f19; --panel: #101a29; --line: #2b3b50; --text: #f2f4f8; --muted: #b2bed0; --gold: #ffcb78; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: 32px 20px; background: radial-gradient(ellipse at 50% 0%, #1b2b44 0, transparent 65%), var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    main { width: min(100%, 440px); }
+    .mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 28px; border: 1px solid #a87438; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe1a0, #ed931f 48%, #8b3f14); box-shadow: 0 0 40px #e99b2826; color: #57270a; font-size: 25px; }
+    .eyebrow { color: var(--gold); font: 600 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; text-transform: uppercase; letter-spacing: .16em; margin: 0 0 12px; }
+    h1 { font-size: clamp(30px, 6vw, 38px); line-height: 1.2; letter-spacing: -.04em; margin: 0 0 14px; font-weight: 650; }
+    .intro { color: var(--muted); margin: 0 0 32px; }
+    form { padding: 28px; background: linear-gradient(145deg, #152135, var(--panel)); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 22px 70px #0004; }
+    label { display: block; margin-bottom: 10px; font-weight: 600; }
+    input { width: 100%; min-height: 50px; border: 1px solid #52637b; border-radius: 8px; padding: 11px 13px; background: #0a1220; color: var(--text); font: inherit; }
+    input:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+    .error { color: #ffc2b7; margin: 12px 0 0; font-size: 14px; }
+    .error:empty { display: none; }
+    button { width: 100%; min-height: 50px; margin-top: 22px; padding: 12px 16px; border: 1px solid #ffd694; border-radius: 8px; background: var(--gold); color: #24170b; font: 650 16px/1.4 system-ui, sans-serif; cursor: pointer; }
+    button:hover { background: #ffdaa0; }
+    .footnote { color: var(--muted); text-align: center; font-size: 13px; margin: 22px 0 0; }
+    @media (max-width: 400px) { form { padding: 22px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark" aria-hidden="true">✦</div>
+    <p class="eyebrow">Access restricted</p>
+    <h1>Private training room</h1>
+    <p class="intro">A quiet place to return to the work.</p>
+    <form method="post" action="/level/login">
+      <label for="password">Enter password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required aria-describedby="login-error">
+      <p id="login-error" class="error" role="alert">{{ERROR}}</p>
+      <button type="submit">Enter training room <span aria-hidden="true">→</span></button>
+    </form>
+    <p class="footnote">Private access only</p>
+  </main>
+</body>
+</html>
